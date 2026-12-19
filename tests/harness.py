@@ -1,11 +1,13 @@
 """점검 스크립트 공통 준비
 
 - 메일 발송 끔, LLM은 대본(mock) 엔진으로 고정 → 외부 호출·비용 없음
+- 구글 로그인은 검증 단계만 가짜로 교체 (가입·세션 발급은 실제 API 그대로)
 - 로컬·CI의 DB에서만 실행 (원격 DB 주소면 중단)
 - 점검용 계정은 `rudolph.<이름>.*@example.com`으로 만들고 끝나면 삭제
 """
 from __future__ import annotations
 
+import json
 import logging
 import sys
 import warnings
@@ -23,6 +25,7 @@ from backend.app.config import settings  # noqa: E402
 # 앱을 불러오기 전에 설정 고정
 settings.gmail_app_password = ""
 settings.llm_mode_raw = "mock"
+settings.google_client_id = "test-client.apps.googleusercontent.com"
 assert not settings.smtp_configured and settings.llm_mode == "mock"
 
 DB_HOST = urlsplit(settings.database_url).hostname or ""
@@ -34,8 +37,28 @@ from sqlalchemy import text  # noqa: E402
 
 from backend.app.db import SessionLocal  # noqa: E402
 from backend.app.main import app  # noqa: E402
+from backend.app.services import google_auth  # noqa: E402
 
-__all__ = ["Checker", "SessionLocal", "TestClient", "app"]
+__all__ = ["Checker", "REAL_CLAIMS", "SessionLocal", "TestClient", "app", "fake_credential"]
+
+# 실제 검증기 (서명 검증 자체를 점검할 때만 되돌려 사용)
+REAL_CLAIMS = google_auth._claims
+
+
+def fake_credential(**claims: object) -> str:
+    """가짜 구글 ID 토큰 — 클레임을 JSON 그대로 담은 문자열"""
+    return json.dumps(claims)
+
+
+def _fake_claims(credential: str) -> dict:
+    # 실제 검증기와 같은 실패 방식: 읽을 수 없는 토큰은 ValueError
+    claims = json.loads(credential)
+    if not isinstance(claims, dict):
+        raise ValueError("not a token")
+    return claims
+
+
+google_auth._claims = _fake_claims
 
 
 class Checker:
@@ -59,8 +82,11 @@ class Checker:
             self.fails.append(label)
 
     def signup(self, client: TestClient, key: str, nickname: str) -> dict[str, str]:
-        """점검용 계정 가입 → 인증 헤더"""
-        r = client.post("/api/auth/signup", json={"email": self.email(key), "nickname": nickname})
+        """점검용 계정으로 구글 로그인(첫 로그인 = 가입) → 인증 헤더"""
+        credential = fake_credential(
+            sub=f"sub-{self.name}-{key}", email=self.email(key), email_verified=True, given_name=nickname
+        )
+        r = client.post("/api/auth/google", json={"credential": credential})
         assert r.status_code == 200, r.text
         return {"Authorization": f"Bearer {r.json()['token']}"}
 
