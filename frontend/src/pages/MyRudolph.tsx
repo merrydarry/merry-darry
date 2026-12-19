@@ -11,7 +11,7 @@ import ChatLine from '../components/ChatLine'
 import { IntroCardsPanel } from '../components/IntroCards'
 import Portrait from '../components/Portrait'
 import Rudolph from '../components/Rudolph'
-import { Button, cx, ErrorNote, Pill, Spinner } from '../components/ui'
+import { Button, cx, ErrorNote, Pill, Spinner, submitOnEnter } from '../components/ui'
 import OnboardingModal from './Onboarding'
 
 const FALLBACK_SUGGESTIONS = ['지금까지 몇 명 탐색했어?', '이 서비스 어떻게 돌아가?', '러닝 모임용 소개서 만들어줘', '사는 곳을 서울 성수로 바꿔줘']
@@ -28,7 +28,7 @@ export default function MyRudolph() {
   /** 이 화면에서 새로 받은 답만 타자기 효과로 표시 */
   const [typingId, setTypingId] = useState<string | null>(null)
   const scroller = useRef<HTMLDivElement>(null)
-  const inputRef = useRef<HTMLInputElement>(null)
+  const inputRef = useRef<HTMLTextAreaElement>(null)
 
   const editStep = params.get('edit')
   const editing = editStep !== null
@@ -191,15 +191,17 @@ export default function MyRudolph() {
               <ErrorNote>{error}</ErrorNote>
             </div>
           )}
-          <form onSubmit={submit} className="flex items-center gap-2">
-            <input
+          <form onSubmit={submit} className="flex items-end gap-2">
+            <textarea
               ref={inputRef}
+              rows={1}
               value={text}
               onChange={(e) => setText(e.target.value)}
+              onKeyDown={submitOnEnter}
               placeholder={`${name}에게 물어보거나 시켜 보세요`}
               maxLength={1000}
               aria-label="루돌프에게 보낼 메시지"
-              className="h-12 min-w-0 flex-1 rounded-2xl border border-white/10 bg-night-900/70 px-4 text-[15px] text-snow placeholder:text-frost-dim focus:border-gold/70 focus:outline-none focus:ring-4 focus:ring-gold/10"
+              className="field-sizing-content max-h-36 min-h-12 min-w-0 flex-1 resize-none rounded-2xl border border-white/10 bg-night-900/70 px-4 py-3 text-[15px] leading-6 text-snow placeholder:text-frost-dim focus:border-gold/70 focus:outline-none focus:ring-4 focus:ring-gold/10"
             />
             <Button type="submit" aria-label="보내기" disabled={!text.trim()} loading={ask.isPending} className="size-12 shrink-0 px-0">
               {!ask.isPending && <SendHorizontal className="size-4.5" />}

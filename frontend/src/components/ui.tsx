@@ -1,5 +1,5 @@
 import { forwardRef } from 'react'
-import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, TextareaHTMLAttributes } from 'react'
+import type { ButtonHTMLAttributes, InputHTMLAttributes, KeyboardEvent, ReactNode, TextareaHTMLAttributes } from 'react'
 import { Loader2 } from 'lucide-react'
 
 export const cx = (...parts: Array<string | false | null | undefined>) => parts.filter(Boolean).join(' ')
@@ -85,6 +85,16 @@ export function Chip({
 }
 
 /* ── 입력 ─────────────────────────────────────────────── */
+// 한글 조합 중 Enter는 조합 확정용이라 건너뜀 (맥 Chrome·Safari는 조합 중 Enter가 keydown으로 한 번 더 들어옴)
+export const isPlainEnter = (e: KeyboardEvent) => e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing
+
+// 채팅 입력: Enter는 전송, Shift+Enter는 줄바꿈
+export function submitOnEnter(e: KeyboardEvent<HTMLTextAreaElement>) {
+  if (!isPlainEnter(e)) return
+  e.preventDefault()
+  e.currentTarget.form?.requestSubmit()
+}
+
 const fieldBase =
   'w-full rounded-2xl border border-white/10 bg-night-900/70 px-4 text-[15px] text-snow placeholder:text-frost-dim/70 transition-colors focus:border-gold/70 focus:outline-none focus:ring-4 focus:ring-gold/10'
 

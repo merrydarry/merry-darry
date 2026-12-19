@@ -10,7 +10,7 @@ import Modal from '../components/Modal'
 import Portrait from '../components/Portrait'
 import Report, { Confetti, formatDate, formatTime, Transcript } from '../components/Report'
 import Rudolph from '../components/Rudolph'
-import { Button, cx, ErrorNote, Pill, Spinner, TypingDots } from '../components/ui'
+import { Button, cx, ErrorNote, Pill, Spinner, submitOnEnter, TypingDots } from '../components/ui'
 
 export default function MatchDetail() {
   const { id = '' } = useParams()
@@ -499,14 +499,16 @@ function OwnerChat({ match, myId }: { match: MatchDetailType; myId: string }) {
         )}
       </div>
 
-      <form onSubmit={send} className="flex items-center gap-2 border-t border-white/10 bg-night-900/50 p-3">
-        <input
+      <form onSubmit={send} className="flex items-end gap-2 border-t border-white/10 bg-night-900/50 p-3">
+        <textarea
+          rows={1}
           value={text}
           onChange={(e) => setText(e.target.value)}
+          onKeyDown={submitOnEnter}
           placeholder="메시지를 입력하세요"
           maxLength={500}
           aria-label="메시지"
-          className="h-11 min-w-0 flex-1 rounded-2xl border border-white/10 bg-night-900/70 px-4 text-[15px] text-snow placeholder:text-frost-dim/70 focus:border-gold/70 focus:outline-none"
+          className="field-sizing-content max-h-32 min-h-11 min-w-0 flex-1 resize-none rounded-2xl border border-white/10 bg-night-900/70 px-4 py-2.5 text-[15px] leading-6 text-snow placeholder:text-frost-dim/70 focus:border-gold/70 focus:outline-none"
         />
         <Button type="submit" disabled={!text.trim()} aria-label="보내기" className="w-11 shrink-0 px-0">
           <Send className="size-4" />
