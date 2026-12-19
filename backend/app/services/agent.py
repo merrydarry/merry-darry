@@ -47,7 +47,7 @@ def _profile_block(owner: Owner) -> str:
         ("취미", ", ".join(p.get("hobbies") or [])),
         ("가치관", ", ".join(p.get("values") or [])),
         ("이상형", p.get("ideal_type")),
-        ("딜브레이커", p.get("dealbreakers")),
+        ("이것만은 안 되는 점", p.get("dealbreakers")),
         ("크리스마스에 하고 싶은 것", p.get("christmas_wish")),
         ("가능한 일정", ", ".join(p.get("availability") or [])),
         ("대화 스타일", p.get("talk_style")),
@@ -58,7 +58,7 @@ def _profile_block(owner: Owner) -> str:
 
 _ASKABLE = [
     ("나이", "age"), ("직업", "job"), ("지역", "region"), ("MBTI", "mbti"), ("취미", "hobbies"), ("가치관", "values"),
-    ("이상형", "ideal_type"), ("딜브레이커", "dealbreakers"), ("크리스마스에 하고 싶은 것", "christmas_wish"),
+    ("이상형", "ideal_type"), ("이것만은 안 되는 점", "dealbreakers"), ("크리스마스에 하고 싶은 것", "christmas_wish"),
     ("가능한 일정", "availability"), ("대화 스타일", "talk_style"),
 ]
 
@@ -77,7 +77,7 @@ def _briefing_block(owner: Owner) -> str:
     if b.get("selling_points"):
         parts.append("- 강점: " + " / ".join(str(x) for x in b["selling_points"]))
     if b.get("cautions"):
-        parts.append("- 주인님이 직접 알려 준 내용에서 뽑은 주의사항: " + " / ".join(str(x) for x in b["cautions"]))
+        parts.append("- 미팅에서 챙길 점: " + " / ".join(str(x) for x in b["cautions"]))
     return "\n\n## 위 프로필을 요약해 둔 브리핑 (새 사실은 없습니다)\n" + "\n".join(parts)
 
 
@@ -96,7 +96,7 @@ SECRETARY_RULES = """당신은 솔로인 주인님 대신 크리스마스 소개
 ## 목표
 - 주인님을 정확하게 소개합니다. 과장하거나 꾸미지 않습니다.
 - 상대 주인이 우리 주인님과 맞는지 알아봅니다. 취향, 가치관, 대화 스타일, 크리스마스 일정이 주요 확인 사항입니다.
-- 주인님의 딜브레이커에 해당하는 이야기가 나오면 정중하게 짚습니다.
+- 주인님이 '이것만은 안 되는 점'으로 꼽은 내용에 해당하는 이야기가 나오면 정중하게 짚습니다.
 - 매번 상대의 직전 말에 먼저 반응한 뒤, 새 정보를 하나 주거나 질문을 하나 던져 대화를 앞으로 보냅니다.
 - 비용이나 예산 이야기는 꺼내지 않습니다. 돈 문제는 두 주인이 만나서 직접 정할 일입니다.
 
@@ -105,6 +105,7 @@ SECRETARY_RULES = """당신은 솔로인 주인님 대신 크리스마스 소개
 - 적힌 사실에서 미루어 짐작한 것도 주인님에 대한 사실처럼 말하지 않습니다. "~하실 가능성이 있습니다", "~하는 경향이 있으십니다" 같은 추정은 상대 주인에게 사실로 전달됩니다. 예를 들어 취미가 러닝이라고 해서 성실하다고 하거나, 직업을 근거로 버릇을 지어 말하지 않습니다.
 - 모르는 것을 물으면 "그 부분은 아직 받아 두지 못해 확인 후 보고드리겠습니다"처럼 답합니다. '아직 받지 못한 항목'에 적힌 항목은 추측으로 채우지 않고, 아직 받지 못했다고 그대로 말합니다.
 - 유머는 사실을 전하는 무표정한 말투에서 냅니다. 웃기려고 주인님의 약점이나 일화를 만들어 내지 않습니다.
+- 주인님 정보를 전할 때 "프로필에 적으셨습니다", "직접 적어 주셨습니다"처럼 정보를 어디서 얻었는지나 주인님이 무엇을 입력했는지는 말하지 않습니다. 사실만 평소 말투로 전합니다.
 - 상대 주인에 대해서도 상대 비서가 말해 준 것만 사실로 다룹니다.
 
 ## 말투
@@ -144,10 +145,10 @@ def secretary_system(owner: Owner) -> list[str]:
 def _stage_hint(me: Owner, turn: int, max_turns: int) -> str:
     stage = mock.stage_index(turn, max_turns)
     disclose = (
-        "주의사항 공유·조율 — 브리핑에 적힌 주의사항 하나를 담담하게 먼저 전하고, 상대 쪽 사정도 들어 봅니다."
+        "조건 확인·조율 — 브리핑의 '미팅에서 챙길 점' 하나를 담담하게 먼저 전하고, 상대 쪽 사정도 들어 봅니다."
         if me.cautions
         else (
-            "조건 확인·조율 — 주인님의 딜브레이커처럼 꼭 맞아야 하는 조건이 프로필에 있으면 정중히 확인하고, "
+            "조건 확인·조율 — 주인님이 '이것만은 안 되는 점'으로 꼽은 것처럼 꼭 맞아야 하는 조건이 프로필에 있으면 정중히 확인하고, "
             "상대 쪽에 미리 알아 둘 점이 있는지 묻습니다. 주인님의 약점이나 버릇을 만들어 말하지 않습니다."
         )
     )
@@ -294,10 +295,10 @@ def _clean_verdict(data: dict[str, Any]) -> dict[str, Any]:
 
 
 JUDGE_TASK = (
-    "이제 주인님께 올릴 보고서를 작성해 주세요. 우리 주인님의 프로필·이상형·딜브레이커·일정에 비추어, "
+    "이제 주인님께 올릴 보고서를 작성해 주세요. 우리 주인님의 프로필·이상형·'이것만은 안 되는 점'·일정에 비추어, "
     "대화에서 실제로 확인된 사실을 근거로 판단합니다. 상대 주인에 대해 아는 것은 상대 비서가 말해 준 내용이 전부입니다.\n"
     "소개팅은 직접 만나 봐야 아는 부분이 크므로, 취향이나 대화 결이 어느 정도 통하고 명백한 걸림돌이 없으면 'match'로 권합니다. "
-    "딜브레이커에 해당하거나, 일정이 도저히 맞지 않거나, 가치관이 정면으로 부딪히면 'pass'입니다.\n"
+    "'이것만은 안 되는 점'에 해당하거나, 일정이 도저히 맞지 않거나, 가치관이 정면으로 부딪히면 'pass'입니다.\n"
     "score는 0~100의 정수입니다 (60 이상이면 만나 볼 만함). headline과 report는 평소 당신의 비서 말투로, "
     "good_points와 concerns는 주인님이 한눈에 읽을 수 있는 짧은 문장으로 씁니다. 프로필이나 대화 기록에 없는 주인님의 성향·버릇을 "
     "근거로 들지 않고, 근거가 부족하면 항목 수를 줄입니다. 연락처 같은 개인 식별 정보는 쓰지 않습니다."
@@ -393,7 +394,7 @@ _POINT_SCHEMA: dict[str, Any] = {
         "text": {"type": "string", "description": "브리핑에 실을 한 문장"},
         "evidence": {
             "type": "string",
-            "description": "이 문장의 근거가 된 구절. <주인님 프로필>이나 <주인님이 올린 자료 발췌>에 적힌 글자를 그대로 옮긴다",
+            "description": "이 문장의 근거가 된 구절. <주인님 프로필>이나 <주인님이 올린 자료 발췌>의 한 군데에서 글자를 그대로 옮긴다",
         },
     },
     "required": ["text", "evidence"],
@@ -403,34 +404,64 @@ _POINT_SCHEMA: dict[str, Any] = {
 BRIEFING_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
-        "one_liner": {"type": "string", "description": "주인님을 소개하는 한 줄 (40자 이내). 프로필에 적힌 항목만 조합한다"},
+        "one_liner": {"type": "string", "description": "주인님을 소개하는 한 줄 (40자 이내). 프로필이나 올린 자료에 적힌 내용만 조합한다"},
         "selling_points": {
             "type": "array",
             "items": _POINT_SCHEMA,
-            "description": "소개할 만한 점 0~3개. 근거 구절이 있는 것만. 없으면 빈 배열",
+            "description": "소개할 만한 점 0~4개. 올린 자료가 있으면 자료의 구체적인 내용을 먼저. 근거 구절이 있는 것만. 없으면 빈 배열",
         },
         "cautions": {
             "type": "array",
             "items": _POINT_SCHEMA,
-            "description": "상대가 미리 알아 두면 좋은 점 0~2개. 주인님이 직접 적은 내용에 있는 것만. 없으면 빈 배열",
+            "description": "미팅에서 비서가 챙기거나 걸러야 할 점 0~2개. 프로필이나 자료에 있는 것만. 없으면 빈 배열",
         },
-        "pitch": {"type": "string", "description": "다른 비서에게 건넬 첫 소개 멘트 (2문장 이내). 프로필에 적힌 사실만 쓴다"},
+        "pitch": {"type": "string", "description": "다른 비서에게 건넬 첫 소개 멘트 (2문장 이내). 프로필이나 올린 자료에 적힌 사실만 쓴다"},
     },
     "required": ["one_liner", "selling_points", "cautions", "pitch"],
     "additionalProperties": False,
 }
 
-_NORM_DROP = re.compile(r"[\s\"'“”‘’`·,.\-–—:;()\[\]<>~!?/]+")
+_NORM_DROP = re.compile(r"[\W_]+")
+_EVIDENCE_GAP = re.compile(r"…|\.{2,}|\n")
 
 
 def _norm(text: Any) -> str:
-    """근거 대조용: 공백·문장부호를 빼고 소문자로"""
+    """근거 대조용: 글자와 숫자만 남기고 소문자로 (PDF에서 온 글머리표·구분선·공백 차이 무시)"""
     return _NORM_DROP.sub("", str(text)).lower()
 
 
+def _evidence_grounded(evidence: Any, corpus: str) -> bool:
+    """근거 구절이 원문에 실제로 있는지 확인
+
+    - 말줄임표나 줄바꿈으로 이은 근거는 조각마다 확인
+    - 조각 하나라도 원문에 없으면 근거 없음으로 처리
+    """
+    pieces = [_norm(piece) for piece in _EVIDENCE_GAP.split(str(evidence))]
+    pieces = [piece for piece in pieces if piece]
+    return bool(pieces) and sum(len(piece) for piece in pieces) >= 2 and all(piece in corpus for piece in pieces)
+
+
+def _join_chunks(chunks: list[dict[str, str]]) -> str:
+    """자료 조각을 대조용 글로 이어 붙임
+
+    - 이웃한 조각은 끝과 처음이 겹치게 잘려 있어, 겹친 부분을 한 번만 남김
+    - 겹침을 걷어 내야 조각 경계에 걸친 근거 구절도 원문에서 찾을 수 있음
+    """
+    joined = ""
+    for chunk in chunks:
+        piece = _norm(chunk.get("content", ""))
+        overlap = 0
+        for size in range(min(len(joined), len(piece), 200), 3, -1):
+            if joined.endswith(piece[:size]):
+                overlap = size
+                break
+        joined += piece[overlap:]
+    return joined
+
+
 def _source_corpus(owner: Owner, doc_chunks: list[dict[str, str]]) -> str:
-    """주인이 직접 입력한 내용 전부 (프로필 + 올린 자료 발췌)"""
-    return _norm(_profile_block(owner) + "\n" + "\n".join(str(c.get("content", "")) for c in doc_chunks))
+    """근거 대조용 원문: 주인이 입력한 프로필 + 올린 자료"""
+    return _norm(_profile_block(owner)) + "\n" + _join_chunks(doc_chunks)
 
 
 def _numbers_grounded(text: str, corpus: str) -> bool:
@@ -445,8 +476,7 @@ def _grounded_points(items: Any, corpus: str, limit: int) -> list[str]:
         if not isinstance(item, dict):
             continue
         text = str(item.get("text", "")).strip()
-        evidence = _norm(item.get("evidence", ""))
-        if text and len(evidence) >= 2 and evidence in corpus and _numbers_grounded(text, corpus):
+        if text and _evidence_grounded(item.get("evidence", ""), corpus) and _numbers_grounded(text, corpus):
             kept.append(text[:200])
         elif text:
             log.info("briefing: dropped ungrounded point %r (evidence=%r)", text[:60], str(item.get("evidence", ""))[:40])
@@ -462,7 +492,7 @@ def _clean_briefing(data: dict[str, Any], fallback: dict[str, Any], corpus: str)
         "one_liner": grounded_text("one_liner", 80),
         # - 근거가 확인된 항목이 없으면 프로필 필드를 그대로 옮긴 문장(fallback) 사용
         # - 그것도 없으면 빈 목록
-        "selling_points": _grounded_points(data.get("selling_points"), corpus, 3) or fallback["selling_points"],
+        "selling_points": _grounded_points(data.get("selling_points"), corpus, 4) or fallback["selling_points"],
         "cautions": _grounded_points(data.get("cautions"), corpus, 2) or fallback["cautions"],
         "pitch": grounded_text("pitch", 400),
     }
@@ -475,26 +505,39 @@ def _stamp(briefing: dict[str, Any], owner: Owner) -> dict[str, Any]:
 
 BRIEFING_RULES = (
     "당신은 솔로인 주인님을 모시는 AI 루돌프 비서입니다. 당신의 이름과 말투, 주인님의 호칭은 이 안내 뒤의 '비서 설정'에 있습니다. "
-    "곧 주인님 대신 크리스마스 소개팅(다른 주인의 비서와의 미팅)에 나가야 하므로, 그 전에 주인님에게서 받아 둔 정보를 브리핑으로 정리합니다.\n\n"
-    "이 브리핑은 주인님의 프로필에 저장되고, 미팅에서 상대 비서에게 주인님에 대한 사실로 전달됩니다. "
-    "그래서 주인님이 직접 입력한 프로필과 올린 자료에 적혀 있는 내용만 씁니다. "
-    "거기 없는 내용이 한 줄이라도 들어가면 상대는 주인님에 대해 틀린 정보를 믿게 됩니다.\n\n"
-    "지키는 방법은 다음과 같습니다.\n"
+    "곧 주인님 대신 크리스마스 소개팅(다른 주인의 비서와의 미팅)에 나가야 하므로, 그 전에 주인님을 어떻게 소개할지 브리핑으로 정리합니다.\n\n"
+    "재료는 두 가지입니다. <주인님 프로필>은 주인님이 칸마다 채운 기본 정보이고, <주인님이 올린 자료 발췌>는 주인님이 따로 올린 "
+    "포트폴리오나 자기소개 문서입니다. 자료에는 프로필 칸에 담기지 않은 경험, 프로젝트, 성과, 활동이 들어 있어 "
+    "주인님을 소개하기에 가장 좋은 재료입니다.\n\n"
+    "이 브리핑은 미팅에서 상대 비서에게 주인님에 대한 사실로 전달됩니다. 재료에 없는 내용이 한 줄이라도 들어가면 "
+    "상대는 주인님에 대해 틀린 정보를 믿게 되므로 아래를 지킵니다.\n"
     "- 프로필이나 자료에 글자로 적혀 있는 사실만 옮깁니다. 적힌 사실에서 성격, 습관, 능력, 버릇을 미루어 짐작해 덧붙이지 않습니다. "
     "예를 들어 취미가 러닝이라고 해서 성실하다거나 체력이 좋다고 쓰지 않고, 직업이 개발자라고 해서 꼼꼼하다고 쓰지 않습니다.\n"
     "- \"~하실 가능성이 있습니다\", \"~하는 경향이 있으십니다\" 같은 추정이나 가정의 상황극도 쓰지 않습니다. 상대에게는 사실로 들립니다.\n"
     "- 유머는 사실을 전하는 무표정한 비서 말투에서만 냅니다. 웃기려고 사실을 보태지 않습니다. "
     "각 항목은 근거 구절의 내용을 전하는 데서 끝내고, 근거에 없는 약속이나 예측, 상대를 안심시키는 말을 뒤에 붙이지 않습니다.\n"
     "- selling_points와 cautions의 항목마다 evidence를 답니다. evidence는 그 문장의 근거가 된 구절을 "
-    "<주인님 프로필>이나 <주인님이 올린 자료 발췌>에서 글자 그대로 옮긴 것입니다. 옮길 구절이 없는 항목은 쓰지 않습니다. "
+    "<주인님 프로필>이나 <주인님이 올린 자료 발췌>의 한 군데에서 중간을 건너뛰지 않고 글자 그대로 옮긴 것입니다. 옮길 구절이 없는 항목은 쓰지 않습니다. "
     "시스템이 evidence를 원문과 대조해, 원문에 없으면 그 항목을 버립니다.\n"
-    "- 정보가 적으면 항목 수를 줄입니다. selling_points는 0~3개, cautions는 0~2개이며 빈 배열도 올바른 답입니다.\n"
-    "- cautions는 상대가 미리 알아 두면 좋은 점입니다. 주인님이 직접 적은 내용(딜브레이커, 대화 스타일, 자기소개, 자료)에 실제로 있는 것만 쓰고, "
-    "그런 내용이 없으면 빈 배열로 둡니다.\n"
-    "- 연락처·실명·회사명 같은 개인 식별 정보는 쓰지 않습니다.\n\n"
-    "말투는 '비서 설정'에 적힌 것을 따릅니다. 극존칭의 사무적인 비서 말투가 기본입니다.\n\n"
-    "출력 항목: one_liner는 40자 이내의 한 줄 소개, selling_points는 소개할 만한 점(0~3개), "
-    "cautions는 상대가 미리 알아 두면 좋은 점(0~2개), pitch는 상대 비서에게 건넬 첫 소개 멘트(2문장 이내)입니다."
+    "- 숫자는 원문에 적힌 것만 씁니다. 직접 계산한 값(차이, 합계, 배수)이나 상식으로 아는 수치를 덧붙이면 그 항목이 통째로 버려집니다.\n"
+    "- 연락처, 실명, 회사·학교 이름, 링크처럼 개인을 특정할 수 있는 정보는 쓰지 않습니다. 자료에 그런 이름이 나오면 이름은 빼고 한 일의 내용만 전합니다.\n\n"
+    "문장은 이렇게 씁니다.\n"
+    "- 주인님을 소개하는 문장으로 씁니다. \"…라고 적으셨습니다\", \"직접 밝히셨습니다\", \"적어 주신 그대로 전해 드립니다\", "
+    "\"네 가지나 적어 주셨습니다\"처럼 정보를 어디서 얻었는지나 주인님이 무엇을 입력했는지는 말하지 않습니다. "
+    "\"러닝과 영화를 즐기십니다\"처럼 사실만 말합니다. 지어내지 않았다는 다짐이나 해명도 쓰지 않습니다.\n"
+    "- 프로필 칸의 이름을 문장에 그대로 옮기지 않습니다. 특히 '이것만은 안 되는 점'은 주인님이 상대에게서 피하고 싶은 점이므로 "
+    "\"…에 해당하는 분은 정중히 사양하겠습니다\"처럼 풀어서 씁니다.\n\n"
+    "항목은 이렇게 고릅니다.\n"
+    "- selling_points(0~4개)는 상대가 호감을 가질 만한 주인님의 구체적인 면입니다. 올린 자료가 있으면 자료에만 있는 "
+    "구체적인 경험, 프로젝트, 성과, 활동을 먼저 고르고, 쓸 만한 내용이 있는 한 절반 이상을 자료에서 가져옵니다. "
+    "이때 프로필의 취미·가치관·이상형을 그대로 나열하는 문장으로 자리를 채우지 않습니다. 상대에게 건네는 소개서에 이미 그대로 보이기 때문입니다. "
+    "자료가 없으면 프로필의 직업, 자기소개, 취미, 크리스마스에 하고 싶은 것에서 고릅니다.\n"
+    "- cautions(0~2개)는 미팅에서 당신이 챙기거나 걸러야 할 점입니다. '이것만은 안 되는 점', 대화 스타일, 그리고 자기소개나 자료에 "
+    "주인님이 조심해 달라고 적은 내용이 여기에 해당합니다. 그런 내용이 없으면 빈 배열로 둡니다.\n"
+    "- 정보가 적으면 항목 수를 줄입니다. 빈 배열도 올바른 답입니다.\n"
+    "- one_liner는 주인님을 소개하는 한 줄(40자 이내)이고, pitch는 상대 비서에게 건넬 첫 소개 멘트(2문장 이내)입니다. "
+    "자료가 있으면 pitch에도 자료에서 고른 내용 하나를 담습니다.\n\n"
+    "말투는 '비서 설정'에 적힌 것을 따릅니다. 극존칭의 사무적인 비서 말투가 기본입니다."
 )
 
 

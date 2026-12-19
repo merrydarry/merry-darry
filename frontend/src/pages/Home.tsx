@@ -206,23 +206,23 @@ export default function Home() {
             {briefing?.stale ? (
               <p className="text-[13px] leading-relaxed text-ink-soft">
                 {briefingFailed
-                  ? '브리핑을 새로 쓰지 못했습니다. 잠시 뒤 다시 들어와 주세요. 그동안 미팅에서는 프로필에 적힌 내용만 말합니다.'
-                  : '프로필에 적힌 내용만으로 브리핑을 다시 정리하는 중입니다…'}
+                  ? '브리핑을 새로 쓰지 못했습니다. 잠시 뒤 다시 들어와 주세요.'
+                  : '브리핑을 다시 정리하는 중입니다…'}
               </p>
             ) : briefing ? (
               <>
                 <p className="font-serif text-[15px] font-bold leading-snug text-ink">“{briefing.one_liner}”</p>
                 <ul className="mt-3 space-y-1.5">
-                  {briefing.cautions.slice(0, 2).map((c, i) => (
-                    <li key={`c${i}`} className="flex gap-2 text-[12.5px] leading-relaxed text-ink-soft">
-                      <span className="mt-[3px] flex size-3.5 shrink-0 items-center justify-center rounded-full bg-nose text-[9px] font-bold text-white">!</span>
+                  {briefing.selling_points.slice(0, 2).map((c, i) => (
+                    <li key={`s${i}`} className="flex gap-2 text-[12.5px] leading-relaxed text-ink-soft">
+                      <span className="mt-[7px] size-1.5 shrink-0 rounded-full bg-pine" />
                       {c}
                     </li>
                   ))}
-                  {briefing.cautions.length === 0 &&
-                    briefing.selling_points.slice(0, 2).map((c, i) => (
-                      <li key={`s${i}`} className="flex gap-2 text-[12.5px] leading-relaxed text-ink-soft">
-                        <span className="mt-[7px] size-1.5 shrink-0 rounded-full bg-pine" />
+                  {briefing.selling_points.length === 0 &&
+                    briefing.cautions.slice(0, 2).map((c, i) => (
+                      <li key={`c${i}`} className="flex gap-2 text-[12.5px] leading-relaxed text-ink-soft">
+                        <span className="mt-[3px] flex size-3.5 shrink-0 items-center justify-center rounded-full bg-nose text-[9px] font-bold text-white">!</span>
                         {c}
                       </li>
                     ))}

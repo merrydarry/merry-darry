@@ -53,7 +53,7 @@ def profile_chunks(user: User) -> list[str]:
     if p["ideal_type"]:
         ideal.append(f"이상형은 {p['ideal_type']}")
     if p["dealbreakers"]:
-        ideal.append(f"절대 안 되는 것(딜브레이커)은 {p['dealbreakers']}")
+        ideal.append(f"절대 안 되는 것은 {p['dealbreakers']}")
     if ideal:
         chunks.append(f"[이상형] {name}님의 {' / '.join(ideal)}.")
     xmas = []
@@ -80,17 +80,18 @@ def rebuild_profile_memory(db: Session, user: User) -> int:
 
 
 # 프로필에서 없앤 항목(1인당 예산)이 예전 기억 조각에 남아 있을 때의 표식
-_RETIRED_MARK = "데이트 예산은 1인당"
+# 없앤 항목(예산)과 화면에 쓰지 않는 용어가 남은 조각의 표지
+_RETIRED_MARKS = ("데이트 예산은 1인당", "(딜브레이커)")
 
 
 def drop_retired_profile_facts(db: Session) -> int:
-    """없앤 프로필 항목이 남은 기억 조각을 현재 프로필로 재작성 → 다시 쓴 주인 수
+    """없앤 프로필 항목이나 옛 용어가 남은 기억 조각을 현재 프로필로 재작성 → 다시 쓴 주인 수
 
     - 해당 조각이 없으면 조회 한 번으로 종료 (콜드 스타트마다 호출해도 무방)
     """
     user_ids = db.execute(
         select(MemoryChunk.user_id)
-        .where(MemoryChunk.source == "profile", MemoryChunk.content.contains(_RETIRED_MARK))
+        .where(MemoryChunk.source == "profile", or_(*[MemoryChunk.content.contains(mark) for mark in _RETIRED_MARKS]))
         .distinct()
     ).scalars().all()
     for user_id in user_ids:

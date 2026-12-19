@@ -94,7 +94,7 @@ def _caution(owner: Owner) -> str:
         return text + "."
     dealbreakers = (owner.profile.get("dealbreakers") or "").strip().rstrip(". ")
     if dealbreakers:
-        return f"꼭 피하고 싶은 점으로 '{dealbreakers}'{'이라고' if (_has_batchim(dealbreakers) or 0) else '라고'} 적어 주셨습니다."
+        return f"저희 주인님께서는 '{dealbreakers}'만은 어렵다고 하십니다."
     return "주인님께서 따로 일러 두신 주의사항은 없습니다. 확인되는 대로 보고드리겠습니다."
 
 
@@ -156,7 +156,7 @@ def meeting_line(me: Owner, other: Owner, turn: int, max_turns: int) -> str:
         if nth % 2 == 0:
             talk = p.get("talk_style") or ""
             talk_part = (
-                f"대화 스타일은 본인께서 '{talk}'{'이라고' if (_has_batchim(talk) or 0) else '라고'} 직접 적어 주셨습니다."
+                f"저희 주인님의 대화 스타일은 '{talk}'입니다."
                 if talk
                 else "대화 스타일은 아직 받아 두지 못했습니다."
             )
@@ -171,7 +171,7 @@ def meeting_line(me: Owner, other: Owner, turn: int, max_turns: int) -> str:
             else "저희 주인님께서 무엇을 중요하게 보시는지는 아직 받아 두지 못해, 확인 후 보고드리겠습니다."
         )
         ideal_part = (
-            f" 이상형 란에는 '{ideal}'{'이라고' if (_has_batchim(ideal) or 0) else '라고'} 적어 주셨는데, 말씀을 들어 보니 크게 벗어나지 않는 듯합니다."
+            f" 이상형으로는 '{ideal}'{josa(ideal, '을/를')[len(ideal):]} 꼽으시는데, 말씀을 들어 보니 크게 벗어나지 않는 듯합니다."
             if ideal
             else (" 말씀을 들어 보니 결이 크게 다르지 않은 듯합니다." if values else "")
         )
@@ -350,7 +350,7 @@ def briefing(owner: Owner) -> dict[str, Any]:
     cautions: list[str] = []
     dealbreakers = (p.get("dealbreakers") or "").strip().rstrip(". ")
     if dealbreakers:
-        cautions.append(f"꼭 피하고 싶은 점으로 '{dealbreakers}'{'이라고' if (_has_batchim(dealbreakers) or 0) else '라고'} 적어 주셨습니다")
+        cautions.append(f"'{dealbreakers}'에 해당하는 분은 정중히 사양합니다")
 
     wish = _wish_np(p.get("christmas_wish") or "")
     ends_open = _has_batchim(lead) == 0  # 받침 없이 끝나는지 여부 (한글이 아니면 받침 있는 쪽으로 처리)
