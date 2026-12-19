@@ -1,6 +1,6 @@
 import { forwardRef } from 'react'
 import type { ButtonHTMLAttributes, InputHTMLAttributes, KeyboardEvent, ReactNode, TextareaHTMLAttributes } from 'react'
-import { Loader2 } from 'lucide-react'
+import { Loader2, Plus } from 'lucide-react'
 
 export const cx = (...parts: Array<string | false | null | undefined>) => parts.filter(Boolean).join(' ')
 
@@ -81,6 +81,46 @@ export function Chip({
     >
       {children}
     </button>
+  )
+}
+
+// 칩·태그 직접 입력 최대 글자 수 (서버 모임 태그 제한 backend/app/routers/events.py MAX_TAG_LENGTH와 같은 값)
+export const CHIP_MAX_LENGTH = 12
+
+// 칩 목록 끝의 '직접 입력' 칸: 남은 글자 수를 보여 주고, 쓰는 동안 최대 글자 수만큼 넓어짐
+export function ChipInput({
+  value, onChange, onAdd, label,
+}: {
+  value: string
+  onChange: (value: string) => void
+  onAdd: () => void
+  label: string
+}) {
+  return (
+    <span className="inline-flex h-9 items-center rounded-full border border-dashed border-white/20 pl-3 pr-1">
+      <input
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key !== 'Enter') return
+          e.preventDefault()
+          // 한글 조합 중 Enter는 조합 확정만 (다음 Enter에서 추가)
+          if (!e.nativeEvent.isComposing) onAdd()
+        }}
+        placeholder="직접 입력"
+        maxLength={CHIP_MAX_LENGTH}
+        aria-label={label}
+        className="w-20 bg-transparent text-[13px] text-snow transition-[width] placeholder:text-frost-dim focus:w-[12.5em] focus:outline-none [&:not(:placeholder-shown)]:w-[12.5em]"
+      />
+      {value && (
+        <span className="ml-1 font-mono text-[10.5px] tabular-nums text-frost-dim" aria-live="polite">
+          {value.length}/{CHIP_MAX_LENGTH}
+        </span>
+      )}
+      <button type="button" onClick={onAdd} aria-label={`${label} 추가`} className="flex size-7 items-center justify-center rounded-full text-frost hover:bg-white/10">
+        <Plus className="size-3.5" />
+      </button>
+    </span>
   )
 }
 

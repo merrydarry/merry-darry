@@ -25,6 +25,7 @@ log = logging.getLogger("merrydarry.events")
 router = APIRouter(prefix="/events", tags=["events"])
 
 MAX_TAGS = 6
+MAX_TAG_LENGTH = 12  # 프론트 칩 입력(CHIP_MAX_LENGTH)과 같은 값
 
 
 class EventIn(BaseModel):
@@ -54,7 +55,9 @@ def _clean_input(body: EventIn) -> dict[str, Any]:
     category = re.sub(r"\s+", " ", body.category).strip()[:20] or "기타"
     tags: list[str] = []
     for raw in body.tags:
-        tag = re.sub(r"\s+", " ", str(raw)).strip().lstrip("#").strip()[:20]
+        tag = re.sub(r"\s+", " ", str(raw)).strip().lstrip("#").strip()
+        if len(tag) > MAX_TAG_LENGTH:
+            _fail(f"키워드는 {MAX_TAG_LENGTH}자 이하로 입력해 주세요.")
         if tag and tag not in tags:
             tags.append(tag)
     if len(tags) > MAX_TAGS:

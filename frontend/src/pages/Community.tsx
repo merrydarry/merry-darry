@@ -10,7 +10,7 @@ import { cardLabel, CardPicker } from '../components/IntroCards'
 import Modal from '../components/Modal'
 import Portrait from '../components/Portrait'
 import Rudolph from '../components/Rudolph'
-import { Button, Chip, cx, ErrorNote, Field, Input, Pill, Textarea } from '../components/ui'
+import { Button, Chip, ChipInput, cx, ErrorNote, Field, Input, Pill, Textarea } from '../components/ui'
 import { formatEventDate } from './Home'
 
 const CATEGORIES = ['파티', '맛집', '영화', '음악', '전시', '운동', '게임', '요리', '스터디', '기타']
@@ -674,25 +674,7 @@ function CreateEventModal({
                   {t}
                 </Chip>
               ))}
-              <span className="inline-flex h-9 items-center rounded-full border border-dashed border-white/20 pl-3 pr-1">
-                <input
-                  value={tagText}
-                  onChange={(e) => setTagText(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key !== 'Enter') return
-                    e.preventDefault()
-                    // 한글 조합 중 Enter는 조합 확정만 (다음 Enter에서 추가)
-                    if (!e.nativeEvent.isComposing) addTag()
-                  }}
-                  placeholder="직접 입력"
-                  maxLength={12}
-                  aria-label="키워드 직접 입력"
-                  className="w-20 bg-transparent text-[13px] text-snow placeholder:text-frost-dim focus:outline-none"
-                />
-                <button type="button" onClick={addTag} aria-label="키워드 추가" className="flex size-7 items-center justify-center rounded-full text-frost hover:bg-white/10">
-                  <Plus className="size-3.5" />
-                </button>
-              </span>
+              <ChipInput value={tagText} onChange={setTagText} onAdd={addTag} label="키워드 직접 입력" />
             </div>
           </div>
         </div>
