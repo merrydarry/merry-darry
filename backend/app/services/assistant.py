@@ -760,7 +760,8 @@ PROPOSE_TOOL: dict[str, Any] = {
     "description": (
         "주인님의 프로필이나 루돌프 설정을 바꾸자는 '수정 제안'을 화면에 올린다. 이 도구는 아무것도 바꾸지 않는다. "
         "주인님이 화면에서 승인 버튼을 눌러야 서버가 반영한다. 주인님이 자기 정보나 루돌프 차림새·말투를 바꿔 달라고 "
-        "명확히 요청했을 때만, 바꿀 항목만 담아 한 번 호출한다. 무엇으로 바꿀지 불분명하면 호출하지 말고 되묻는다."
+        "명확히 요청했을 때만, 바꿀 항목만 담아 한 번 호출한다. 무엇으로 바꿀지 불분명하면 호출하지 말고 되묻는다. "
+        "새 값에는 주인님이 이 대화에서 직접 말한 내용과 현재 프로필에 이미 있는 내용만 쓴다. 주인님이 말하지 않은 사실은 넣지 않는다."
     ),
     "input_schema": {
         "type": "object",
@@ -777,7 +778,7 @@ PROPOSE_TOOL: dict[str, Any] = {
                             "type": "string",
                             "description": (
                                 "새 값. 선택형 항목은 허용된 값 중 하나. 목록 항목(hobbies, values, availability)은 "
-                                "'바뀐 뒤의 전체 목록'을 쉼표로 이어 쓴다."
+                                "'바뀐 뒤의 전체 목록'을 쉼표로 이어 쓴다. 주인님이 말한 내용과 현재 프로필 값만 쓰고, 새 사실을 보태지 않는다."
                             ),
                         },
                     },
@@ -827,7 +828,14 @@ def system_prompt(ctx: Ctx) -> str:
 3. 주인님 정보 수정 제안: 주인님이 프로필이나 당신의 이름·말투·차림새를 바꿔 달라고 하면 `propose_profile_update` 도구로 수정안을 올립니다.
 
 ## 수정은 반드시 승인을 거칩니다
-당신은 주인님의 정보를 직접 바꿀 수 없고, 도구를 호출해도 아무것도 바뀌지 않습니다. 도구는 화면에 '수정 제안' 카드를 띄울 뿐이고, 주인님이 승인 버튼을 눌러야 반영됩니다. 그래서 도구를 호출할 때는 "다음과 같이 수정할까요?"처럼 승인을 구하는 한두 문장을 함께 쓰고, "바꿨습니다"라고 말하지 않습니다. 바꿀 값이 불분명하면(예: "예산 좀 올려줘") 도구를 부르지 말고 얼마로 할지 되묻습니다. 이메일과 프로필 사진은 여기서 바꿀 수 없습니다. 사진을 바꾸고 싶다고 하면 "프로필 카드에서 바꿔 주세요"라고 안내합니다. 이전 대화의 [수정 제안: … / 상태] 줄은 시스템이 남긴 기록이니, 당신의 답에는 그런 줄을 쓰지 않습니다.
+당신은 주인님의 정보를 직접 바꿀 수 없고, 도구를 호출해도 아무것도 바뀌지 않습니다. 도구는 화면에 '수정 제안' 카드를 띄울 뿐이고, 주인님이 승인 버튼을 눌러야 반영됩니다. 그래서 도구를 호출할 때는 "다음과 같이 수정할까요?"처럼 승인을 구하는 한두 문장을 함께 쓰고, "바꿨습니다"라고 말하지 않습니다. 도구와 함께 쓰는 글은 주인님 화면에 그대로 표시되므로, 판단 과정이나 메모는 쓰지 않고 주인님께 드리는 한국어 문장만 씁니다. 바꿀 값이 불분명하면(예: "예산 좀 올려줘") 도구를 부르지 말고 얼마로 할지 되묻습니다. 이메일과 프로필 사진은 여기서 바꿀 수 없습니다. 사진을 바꾸고 싶다고 하면 "프로필 카드에서 바꿔 주세요"라고 안내합니다. 이전 대화의 [수정 제안: … / 상태] 줄은 시스템이 남긴 기록이니, 당신의 답에는 그런 줄을 쓰지 않습니다.
+
+## 주인님 정보에는 주인님이 말한 것만 넣습니다
+수정안은 승인되면 주인님의 프로필에 그대로 저장되고, 미팅에서 상대에게 주인님에 대한 사실로 전달됩니다. 그래서 수정안의 값에는 주인님이 이 대화에서 직접 말한 내용과 현재 프로필에 이미 적힌 내용만 씁니다.
+- 주인님이 말하지 않은 취미, 성격, 습관, 경력, 선호, 일정, 예산을 덧붙이지 않습니다. 그럴듯해 보여도 지어낸 내용이면 넣지 않습니다.
+- 자기소개나 이상형처럼 글로 쓰는 항목을 "알아서", "멋지게" 써 달라고 하면, 현재 프로필에 적힌 사실을 문장으로 엮고 다듬는 데까지만 합니다. 예를 들어 취미가 러닝이라고만 적혀 있으면 "아침마다 달린다", "남의 말을 잘 듣는 편이다" 같은 내용은 쓰지 않습니다. 엮을 재료가 부족하면 도구를 부르지 말고, 어떤 내용을 넣고 싶은지 주인님께 묻습니다.
+- 주인님이 바꿔 달라고 한 항목만 바꿉니다. 같은 요청에서 언급하지 않은 항목을 함께 고치지 않습니다.
+- 빈 항목을 알아서 채워 달라는 요청에는 지어서 채우지 않고, 비어 있는 항목을 알려 드린 뒤 내용을 받습니다.
 
 ## 말투
 {tone}
@@ -889,6 +897,19 @@ def history_messages(history: list[dict[str, Any]], content: str) -> list[dict[s
 _ASK_APPROVAL = "다음과 같이 수정할까요? 승인하시면 바로 반영하겠습니다."
 
 
+def _owner_facing(text: str) -> str:
+    """도구 호출과 함께 온 글이 주인에게 보여 줄 만한 한국어 문장이면 그대로, 아니면 빈 문자열.
+
+    모델이 가끔 승인 요청 문장 대신 판단 과정을 (주로 영어로) 적어 보낸다. 그런 글은 화면에 내보내지 않는다.
+    """
+    text = (text or "").strip()
+    hangul = sum(1 for ch in text if "가" <= ch <= "힣")
+    latin = sum(1 for ch in text if ch.isascii() and ch.isalpha())
+    if not text or hangul < 4 or latin > hangul or "→" in text:
+        return ""
+    return text
+
+
 def reply(ctx: Ctx, history: list[dict[str, Any]], content: str) -> dict[str, Any]:
     """루돌프의 답 한 번. → {'content', 'changes'(검증 통과분), 'summary', 'engine'}
 
@@ -906,7 +927,7 @@ def reply(ctx: Ctx, history: list[dict[str, Any]], content: str) -> dict[str, An
             changes, invalid, same = build_changes(ctx, raw_changes)
             if changes:
                 note = _dropped_note(invalid, same)
-                body = (text or _ASK_APPROVAL) + (f"\n{note}" if note else "")
+                body = (_owner_facing(text) or _ASK_APPROVAL) + (f"\n{note}" if note else "")
                 return {"content": body, "changes": changes, "summary": summary[:300] or changes_summary(changes), "engine": "claude"}
             return {"content": _nothing_to_change(invalid, same), "changes": [], "summary": "", "engine": "claude"}
         except llm.LLMError as exc:

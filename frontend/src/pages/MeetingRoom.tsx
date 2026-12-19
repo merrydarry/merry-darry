@@ -13,7 +13,7 @@ import { Button, cx, ErrorNote, Pill, ScoreRing, Spinner, TypingDots } from '../
 
 const LIVE: MeetingStatus[] = ['running', 'judging', 'planning']
 const RANK: Record<MeetingStatus, number> = { running: 0, judging: 1, planning: 2, matched: 3, passed: 3, error: 3 }
-const STAGES = ['인사', '취향 탐색', '약점 폭로', '일정 조율', '마무리', '보고서']
+const STAGES = ['인사', '취향 탐색', '조건 확인', '일정 조율', '마무리', '보고서']
 const TYPE_MS = 24
 const WRAP_UP_MIN_MS = 1900
 

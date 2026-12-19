@@ -626,7 +626,9 @@ function DoneBody({ me, ready, loadingText, rudolphName }: { me?: Me; ready: boo
       </div>
       <p className="label-mono text-nose">주인님 브리핑 · 대외비</p>
       <h3 className="mt-2 max-w-[72%] font-serif text-[21px] font-bold leading-snug text-ink sm:text-[26px]">“{b.one_liner}”</h3>
-      <p className="mt-2 max-w-[72%] text-[13px] text-ink-soft">{rudolphName}가 주인님을 이렇게 파악했습니다.</p>
+      <p className="mt-2 max-w-[72%] text-[13px] leading-relaxed text-ink-soft">
+        {rudolphName}가 주인님이 입력한 내용만으로 정리했습니다. 적지 않은 내용은 지어내지 않습니다.
+      </p>
 
       <div className="mt-6 grid gap-5 sm:grid-cols-2">
         <div>
@@ -639,6 +641,9 @@ function DoneBody({ me, ready, loadingText, rudolphName }: { me?: Me; ready: boo
               </li>
             ))}
           </ul>
+          {b.selling_points.length === 0 && (
+            <p className="text-[13px] leading-relaxed text-ink-soft">아직 정리할 내용이 없습니다. 프로필에 직업·취미·가치관을 적으면 여기에 실립니다.</p>
+          )}
         </div>
         <div>
           <p className="mb-2.5 text-[13px] font-bold text-nose">주의사항</p>
@@ -650,6 +655,9 @@ function DoneBody({ me, ready, loadingText, rudolphName }: { me?: Me; ready: boo
               </li>
             ))}
           </ul>
+          {b.cautions.length === 0 && (
+            <p className="text-[13px] leading-relaxed text-ink-soft">직접 알려 주신 주의사항이 없습니다. 딜브레이커나 대화 스타일을 적으면 여기에 실립니다.</p>
+          )}
         </div>
       </div>
 

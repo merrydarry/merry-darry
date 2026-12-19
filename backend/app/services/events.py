@@ -169,8 +169,8 @@ def template_reason(event: dict[str, Any], hits: list[str]) -> str:
     when = date_label(event["date"], event["time"])
     where = f" {event['place']}에서" if event["place"] else ""
     if hits:
-        return f"주인님께서 평소 '{hits[0]}'에 진심이셔서 눈여겨봤습니다. {when}{where} 열립니다."
-    return f"주인님의 평소 취향과 결이 닿는 모임이라 보고드립니다. {when}{where} 열립니다."
+        return f"프로필에 '{hits[0]}' 항목을 적어 두셔서 눈여겨봤습니다. {when}{where} 열립니다."
+    return f"프로필에 적어 두신 내용과 가까운 모임이라 보고드립니다. {when}{where} 열립니다."
 
 
 def _clean_reason(text: str) -> str:

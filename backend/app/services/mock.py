@@ -1,6 +1,7 @@
 """대본(mock) 엔진: Claude 자격 증명이 없거나 호출이 실패했을 때 쓰는 프로필 기반 템플릿.
 
-두 주인의 실제 프로필 필드(취미·직업·일정·예산·크리스마스 소원)를 끼워 넣어 그럴듯하게 읽히도록 한다.
+두 주인의 실제 프로필 필드(취미·직업·일정·예산·크리스마스 소원)만 끼워 넣는다.
+주인이 입력하지 않은 항목은 그럴듯한 말로 메우지 않고 "아직 받아 두지 못했다"고 말한다.
 결과는 입력이 같으면 항상 같다 (결정적).
 """
 from __future__ import annotations
@@ -87,8 +88,10 @@ def _wish_np(wish: str) -> str:
 
 def _meeting_place(ra: str, rb: str) -> str:
     ra, rb = (ra or "").strip(), (rb or "").strip()
+    if not ra and not rb:
+        return "미정 (두 분이 정해 주세요)"
     if not ra or not rb or ra == rb:
-        return f"{ra or rb or '서울'} 근처"
+        return f"{ra or rb} 근처"
     if ra in rb or rb in ra:  # '서울' vs '서울 성수' → 더 구체적인 쪽
         return f"{max(ra, rb, key=len)} 근처"
     ha, hb = ra.split()[0], rb.split()[0]
@@ -98,17 +101,19 @@ def _meeting_place(ra: str, rb: str) -> str:
 
 
 def _caution(owner: Owner) -> str:
+    """주인이 직접 알려 준 주의사항·조건만 전한다. 없으면 없다고 말한다 (약점을 만들어 내지 않는다)."""
     if owner.cautions:
         text = owner.cautions[0].rstrip(". ")
         return text + "."
-    if owner.hobbies:
-        return f"{owner.hobbies[0]} 이야기가 시작되면 30분은 멈추지 않으시는 문제가 있습니다."
-    return "처음 10분은 말수가 적으시다가 이후 갑자기 말씀이 많아지시는 경향이 있습니다."
+    dealbreakers = (owner.profile.get("dealbreakers") or "").strip().rstrip(". ")
+    if dealbreakers:
+        return f"꼭 피하고 싶은 점으로 '{dealbreakers}'{'이라고' if (_has_batchim(dealbreakers) or 0) else '라고'} 적어 주셨습니다."
+    return "주인님께서 따로 일러 두신 주의사항은 없습니다. 확인되는 대로 보고드리겠습니다."
 
 
 # ── 미팅 대사 ───────────────────────────────────────────────────────────────
 
-STAGES = ["인사·주인 소개", "취향/가치관 탐색", "약점 폭로·조율", "일정/예산 조율", "마무리 인사"]
+STAGES = ["인사·주인 소개", "취향/가치관 탐색", "조건 확인·조율", "일정/예산 조율", "마무리 인사"]
 
 
 def stage_index(turn: int, max_turns: int) -> int:
@@ -131,7 +136,6 @@ def meeting_line(me: Owner, other: Owner, turn: int, max_turns: int) -> str:
     nth = _nth_in_stage(turn, max_turns)
     shared = _shared(me.hobbies, other.hobbies)
     overlap = _slots_overlap(p.get("availability") or [], q.get("availability") or [])
-    hobby = me.hobbies[0] if me.hobbies else "산책"
     job = p.get("job") or ""
     wish = _wish_np(p.get("christmas_wish") or "")
     values = _and(p.get("values") or [], 2)
@@ -139,21 +143,26 @@ def meeting_line(me: Owner, other: Owner, turn: int, max_turns: int) -> str:
     budget = p.get("budget") or ""
 
     if stage == 0:
+        if job and me.hobbies:
+            about = f"저희 주인님의 직업은 {job}이고, 평소 {josa(_and(me.hobbies), '을/를')} 즐기십니다."
+        elif job:
+            about = f"저희 주인님의 직업은 {job}입니다."
+        elif me.hobbies:
+            about = f"저희 주인님께서는 평소 {josa(_and(me.hobbies), '을/를')} 즐기십니다."
+        else:
+            about = "주인님께서 아직 자세한 소개를 맡기지 않으셔서, 받은 범위 안에서만 말씀드리겠습니다."
         if nth % 2 == 0:
-            job_part = f"{josa(job, '으로/로')} 일하시며 " if job else ""
-            hobby_part = f"평소 {josa(_and(me.hobbies), '을/를')} 즐기십니다" if me.hobbies else "평소 조용히 지내시는 편입니다"
             wish_part = (
                 f"이번 크리스마스에는 '{wish}'{josa(wish, '을/를')[len(wish):]} 함께할 분을 찾고 계셔서 이렇게 찾아뵈었습니다."
                 if wish
                 else "이번 크리스마스를 함께 보낼 분을 찾고 계셔서 이렇게 찾아뵈었습니다."
             )
-            return f"안녕하십니까, {me.rudolph_name}입니다. 저희 주인님께서는 {job_part}{hobby_part}. {wish_part}"
-        job_part = f"{job} 일을 하고 계시고, " if job else ""
+            return f"안녕하십니까, {me.rudolph_name}입니다. {about} {wish_part}"
         shared_part = (
             f" 마침 {josa(shared[0], '은/는')} 저희 주인님께서도 아끼시는 분야라 반갑습니다." if shared else ""
         )
         return (
-            f"반갑습니다, {me.rudolph_name}입니다. 저희 주인님께서는 {job_part}{hobby}에 진심이신 분입니다.{shared_part} "
+            f"반갑습니다, {me.rudolph_name}입니다. {about}{shared_part} "
             "실례지만 그쪽 주인님께서는 첫 만남에서 대화를 주도하시는 편인지요?"
         )
 
@@ -163,41 +172,45 @@ def meeting_line(me: Owner, other: Owner, turn: int, max_turns: int) -> str:
             talk_part = (
                 f"대화 스타일은 본인께서 '{talk}'{'이라고' if (_has_batchim(talk) or 0) else '라고'} 직접 적어 주셨습니다."
                 if talk
-                else "대화는 상대에 맞춰 조절하시는 편입니다."
+                else "대화 스타일은 아직 받아 두지 못했습니다."
             )
             values_part = (
                 f" 사람을 보실 때는 {josa(values, '을/를')} 가장 중요하게 여기십니다." if values else ""
             )
             return f"{talk_part}{values_part} 그쪽 주인님께서는 어떤 점을 중요하게 보시는지요?"
         ideal = p.get("ideal_type") or ""
-        values_part = f"저희 주인님께서는 {josa(values, '을/를')} 중요하게 보십니다." if values else "저희 주인님께서는 편안함을 가장 중요하게 보십니다."
+        values_part = (
+            f"저희 주인님께서는 {josa(values, '을/를')} 중요하게 보십니다."
+            if values
+            else "저희 주인님께서 무엇을 중요하게 보시는지는 아직 받아 두지 못해, 확인 후 보고드리겠습니다."
+        )
         ideal_part = (
             f" 이상형 란에는 '{ideal}'{'이라고' if (_has_batchim(ideal) or 0) else '라고'} 적어 주셨는데, 말씀을 들어 보니 크게 벗어나지 않는 듯합니다."
             if ideal
-            else " 말씀을 들어 보니 결이 크게 다르지 않은 듯합니다."
+            else (" 말씀을 들어 보니 결이 크게 다르지 않은 듯합니다." if values else "")
         )
         return values_part + ideal_part
 
     if stage == 2:
         if nth % 2 == 0:
             return (
-                f"공정한 미팅을 위해 미리 보고드립니다. 저희 주인님께는 다음과 같은 주의사항이 있습니다. {_caution(me)} "
-                "해당 부분은 제가 사전에 주의를 드리겠습니다."
+                f"공정한 미팅을 위해 미리 보고드립니다. {_caution(me)} "
+                "그쪽에서도 미리 알아 둘 점이 있다면 말씀해 주십시오."
             )
-        return f"…그 부분은 꼭 부탁드리겠습니다. 저희 쪽도 숨기지 않겠습니다. {_caution(me)}"
+        return f"말씀 감사합니다. 저희 쪽도 숨기지 않겠습니다. {_caution(me)}"
 
     if stage == 3:
         if nth % 2 == 0:
-            lead = "…그 부분은 꼭 부탁드리겠습니다. " if stage_index(turn - 1, max_turns) == 2 else ""
-            avail_part = f"저희 주인님께서는 {avail} 일정이 가능하시고" if avail else "저희 주인님께서는 일정이 비교적 자유로우시고"
-            budget_part = f", 예산은 1인당 {budget} 선을 생각하고 계십니다." if budget else ", 예산은 유연하게 보고 계십니다."
+            lead = "잘 알겠습니다. " if stage_index(turn - 1, max_turns) == 2 else ""
+            avail_part = f"저희 주인님께서는 {avail} 일정이 가능하시고" if avail else "저희 주인님의 가능한 일정은 아직 받아 두지 못했고"
+            budget_part = f", 예산은 1인당 {budget} 선을 생각하고 계십니다." if budget else ", 예산도 아직 받아 두지 못했습니다."
             return f"{lead}일정을 말씀드리면 {avail_part}{budget_part} 그쪽 사정은 어떠신지요?"
         if overlap:
             sched = f"다행히 {josa(overlap[0], '이/가')} 겹칩니다."
         elif avail:
             sched = f"일정은 조율이 조금 필요하겠습니다만, 저희는 {avail} 가능합니다."
         else:
-            sched = "일정은 저희가 맞춰 드릴 수 있습니다."
+            sched = "일정은 주인님께 확인한 뒤 맞춰 보겠습니다."
         if budget and q.get("budget"):
             money = (
                 f" 예산도 저희 쪽이 1인당 {budget}이라 무리가 없겠습니다."
@@ -246,16 +259,14 @@ def verdict(me: Owner, other: Owner, similarity: float) -> dict[str, Any]:
         good.append(f"{overlap[0]}에 두 분 일정이 맞습니다")
     if len(good) < 2:
         good.append("상대 비서의 응대가 정중했습니다. 비서는 주인을 닮는다고 하니 좋은 신호입니다")
-    if len(good) < 2:
-        good.append(f"{other.nickname}님의 '{(other.hobbies or ['취미'])[0]}' 이야기에 주인님께서 흥미를 보이실 것 같습니다")
+    if len(good) < 2 and other.hobbies:
+        good.append(f"{other.nickname}님은 {josa(_and(other.hobbies), '을/를')} 즐기신다고 합니다")
 
     concerns: list[str] = []
     if mine and theirs and not overlap:
         concerns.append("가능한 일정이 겹치지 않아 한쪽의 양보가 필요합니다")
     if not _budget_close(p.get("budget") or "", q.get("budget") or ""):
-        concerns.append(f"예산 눈높이가 다릅니다 ({p.get('budget')} vs {q.get('budget')})")
-    if not concerns and me.hobbies:
-        concerns.append(f"첫 만남에서 {me.hobbies[0]} 이야기는 10분 이내로 권고드립니다")
+        concerns.append(f"예산 눈높이가 다릅니다 ({p.get('budget') or '미입력'} vs {q.get('budget') or '미입력'})")
 
     job = q.get("job") or "직업 미상"
     if is_match:
@@ -287,33 +298,50 @@ _TIMES = [("저녁", "19:00"), ("밤", "21:00"), ("낮", "13:00"), ("점심", "1
 
 
 def plan(a: Owner, b: Owner) -> dict[str, str]:
+    """두 주인이 입력한 일정·예산·지역만으로 약속 초안을 잡는다. 입력이 없는 칸은 '미정'으로 두고 그 사실을 적는다."""
     pa, pb = a.profile, b.profile
-    overlap = _slots_overlap(pa.get("availability") or [], pb.get("availability") or [])
-    slot = (overlap or pa.get("availability") or pb.get("availability") or ["12/24 저녁"])[0]
-    m = re.search(r"(\d{1,2})\s*/\s*(\d{1,2})", slot)
-    if m:
-        key = f"{int(m.group(1))}/{int(m.group(2))}"
-        weekday = _WEEKDAYS_2026.get(key)
-        date = f"{int(m.group(1))}월 {int(m.group(2))}일" + (f" ({weekday})" if weekday else "")
+    mine, theirs = pa.get("availability") or [], pb.get("availability") or []
+    overlap = _slots_overlap(mine, theirs)
+    slots = overlap or mine or theirs
+    if slots:
+        slot = slots[0]
+        m = re.search(r"(\d{1,2})\s*/\s*(\d{1,2})", slot)
+        if m:
+            key = f"{int(m.group(1))}/{int(m.group(2))}"
+            weekday = _WEEKDAYS_2026.get(key)
+            date = f"{int(m.group(1))}월 {int(m.group(2))}일" + (f" ({weekday})" if weekday else "")
+        else:
+            date = slot
+        time = next((t for word, t in _TIMES if word in slot), "")
+        if overlap:
+            when_note = f"두 분 일정이 겹치는 {slot} 기준으로 잡았습니다. "
+        elif mine and theirs:
+            when_note = f"일정이 정확히 겹치지 않아 {josa(slot, '을/를')} 우선 제안드립니다. "
+        else:
+            when_note = f"한 분만 일정을 적어 주셔서 {josa(slot, '을/를')} 기준으로 잡았습니다. 다른 한 분의 확인이 필요합니다. "
     else:
-        date = slot
-    time = next((t for word, t in _TIMES if word in slot), "19:00")
+        date, time = "미정 (두 분이 정해 주세요)", ""
+        when_note = "두 분 모두 가능한 일정을 적지 않으셔서 날짜는 비워 두었습니다. "
 
     place = _meeting_place(pa.get("region") or "", pb.get("region") or "")
     shared = _shared(a.hobbies, b.hobbies)
     activity = (
         _wish_np(pa.get("christmas_wish") or "")
         or _wish_np(pb.get("christmas_wish") or "")
-        or (f"{shared[0]} 함께하기" if shared else "따뜻한 저녁 식사")
+        or (f"{shared[0]} 함께하기" if shared else "식사하며 이야기 나누기 (비서의 제안)")
     )
     ra, rb = _budget_rank(pa.get("budget") or ""), _budget_rank(pb.get("budget") or "")
+    one_budget = pa.get("budget") or pb.get("budget")
     if ra is not None and rb is not None:
         budget = f"1인당 {min(ra, rb)}만원 이내"
+    elif one_budget:
+        budget = f"1인당 {one_budget}"
+        if not (pa.get("budget") and pb.get("budget")):
+            when_note += "예산은 한 분이 적어 주신 값입니다. "
     else:
-        budget = f"1인당 {pa.get('budget') or pb.get('budget') or '3~5만원'}"
-    note = (
-        f"두 분 일정이 겹치는 {slot} 기준으로 잡았습니다. " if overlap else f"일정이 정확히 겹치지 않아 {josa(slot, '을/를')} 우선 제안드립니다. "
-    ) + "장소 예약은 주인님들께서 직접 진행해 주시기 바랍니다. 비서는 예약 전화가 서툽니다."
+        budget = "미정 (두 분이 정해 주세요)"
+        when_note += "예산은 두 분 모두 적지 않으셨습니다. "
+    note = when_note + "장소 예약은 주인님들께서 직접 진행해 주시기 바랍니다. 비서는 예약 전화가 서툽니다."
     return {"date": date, "time": time, "place": place, "activity": activity, "budget": budget, "note": note}
 
 
@@ -321,36 +349,54 @@ def plan(a: Owner, b: Owner) -> dict[str, str]:
 
 
 def briefing(owner: Owner) -> dict[str, Any]:
+    """프로필에 입력된 값만 문장으로 옮긴 브리핑. 입력이 적으면 항목도 적다 (빈 목록일 수 있다).
+
+    성격·습관 같은 것을 덧붙이지 않는다. Claude 브리핑에서 근거가 확인되지 않은 칸을 메우는 데도 쓰인다.
+    """
     p = owner.profile
     hobbies = owner.hobbies
     bits = [b for b in (p.get("region"), p.get("job")) if b]
-    lead = "의 ".join(bits) if len(bits) == 2 else (bits[0] if bits else "크리스마스 솔로")
-    one_liner = f"{lead}, {hobbies[0]}에 진심인 분" if hobbies else f"{lead}, 알고 보면 다정한 분"
+    lead = "의 ".join(bits) if len(bits) == 2 else (bits[0] if bits else "")
+    if lead and hobbies:
+        one_liner = f"{lead}, {josa(hobbies[0], '을/를')} 즐기는 분"
+    elif lead:
+        one_liner = lead
+    elif hobbies:
+        one_liner = f"{josa(_and(hobbies), '을/를')} 즐기는 분"
+    else:
+        one_liner = "아직 받은 정보가 적은 주인님"
     if len(one_liner) > 40:
         one_liner = one_liner[:39].rstrip() + "…"
 
     selling: list[str] = []
     if p.get("job"):
-        selling.append(f"{josa(p['job'], '으로/로')} 성실히 일하고 계십니다")
+        selling.append(f"직업은 {p['job']}입니다")
     if hobbies:
-        selling.append(f"{josa(_and(hobbies), '을/를')} 꾸준히 즐기는 취향이 분명한 분입니다")
+        selling.append(f"취미는 {', '.join(hobbies[:3])}입니다")
     if p.get("values"):
         selling.append(f"{josa(_and(p['values']), '을/를')} 중요하게 여기십니다")
-    for extra in ("약속 시간은 잘 지키십니다 (비서가 알람을 세 개 맞춥니다)", "첫인상보다 두 번째 인상이 좋다는 평이 많습니다", "리액션이 좋아 대화가 편안합니다"):
-        if len(selling) >= 3:
-            break
-        selling.append(extra)
 
-    cautions = [
-        (f"{hobbies[0]} 이야기가 시작되면 30분은 각오하셔야 합니다" if hobbies else "낯가림이 풀리기까지 10분 정도 소요됩니다"),
-        "답장은 빠르시나, 이모티콘 선택에 3분씩 고민하십니다",
-    ]
+    cautions: list[str] = []
+    dealbreakers = (p.get("dealbreakers") or "").strip().rstrip(". ")
+    if dealbreakers:
+        cautions.append(f"꼭 피하고 싶은 점으로 '{dealbreakers}'{'이라고' if (_has_batchim(dealbreakers) or 0) else '라고'} 적어 주셨습니다")
+
     wish = _wish_np(p.get("christmas_wish") or "")
-    pitch = (
-        f"저희 주인님께서는 {josa(lead, '으로/로')}, 평소 {josa(_and(hobbies) or '소소한 일상', '을/를')} 즐기십니다. "
-        + (f"이번 크리스마스에는 '{wish}'{josa(wish, '을/를')[len(wish):]} 함께할 분을 찾고 계십니다." if wish else "크리스마스를 함께 보낼 분을 찾고 계십니다.")
+    ends_open = _has_batchim(lead) == 0  # 받침 없이 끝나는가 (한글이 아니면 받침 있는 쪽으로 읽는다)
+    if lead and hobbies:
+        first = f"저희 주인님께서는 {lead}{'시고' if ends_open else '이시고'}, 평소 {josa(_and(hobbies), '을/를')} 즐기십니다. "
+    elif lead:
+        first = f"저희 주인님께서는 {lead}{'십니다' if ends_open else '이십니다'}. "
+    elif hobbies:
+        first = f"저희 주인님께서는 평소 {josa(_and(hobbies), '을/를')} 즐기십니다. "
+    else:
+        first = ""
+    pitch = first + (
+        f"이번 크리스마스에는 '{wish}'{josa(wish, '을/를')[len(wish):]} 함께할 분을 찾고 계십니다."
+        if wish
+        else "이번 크리스마스를 함께 보낼 분을 찾고 계십니다."
     )
-    return {"one_liner": one_liner, "selling_points": selling[:3], "cautions": cautions, "pitch": pitch}
+    return {"one_liner": one_liner, "selling_points": selling[:3], "cautions": cautions[:2], "pitch": pitch}
 
 
 # ── 데모 주민 채팅 ──────────────────────────────────────────────────────────

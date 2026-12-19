@@ -29,6 +29,8 @@ export type Briefing = {
   selling_points: string[]
   cautions: string[]
   pitch: string
+  /** 예전 형식이거나 그 뒤 프로필·자료가 바뀐 브리핑. 내용을 믿지 않고 새로 받아 온다. */
+  stale: boolean
 } | null
 
 export type DocumentInfo = {

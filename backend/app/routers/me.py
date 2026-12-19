@@ -119,6 +119,7 @@ def upload_document(file: UploadFile = File(...), user: User = Depends(current_u
             detail=f"문서가 너무 깁니다 ({len(text):,}자). {memory.MAX_DOC_CHARS:,}자 이하로 나눠서 올려 주세요.",
         )
     memory.ingest_document(db, user, filename, text)
+    _mark_briefing_stale(db, user)
     db.commit()
     return me_out(db, user)
 
@@ -129,11 +130,22 @@ def delete_document(doc_id: str, user: User = Depends(current_user), db: Session
     if doc is None or doc.user_id != user.id:
         raise HTTPException(status_code=404, detail="문서를 찾을 수 없습니다.")
     db.delete(doc)  # memory_chunks는 FK ON DELETE CASCADE로 함께 지워진다
+    _mark_briefing_stale(db, user)
     db.commit()
     return me_out(db, user)
 
 
 # ── 브리핑 ──────────────────────────────────────────────────────────────────
+
+
+def _mark_briefing_stale(db: Session, user: User) -> None:
+    """올린 자료가 바뀌면 그 자료를 보고 쓴 브리핑은 더는 믿지 않는다 (지운 자료의 내용이 남지 않게).
+
+    basis를 비워 두면 화면이 브리핑을 새로 받아 오고, 그 전까지 미팅에서는 프로필만 쓴다.
+    """
+    rudolph = get_rudolph(db, user)
+    if rudolph.briefing:
+        rudolph.briefing = {**rudolph.briefing, "basis": ""}
 
 
 @router.post("/me/briefing")

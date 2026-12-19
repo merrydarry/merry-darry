@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from .models import ChatMessage, Document, Match, Meeting, MeetingMessage, Outbox, Photo, Rudolph, User
 from .profile import DEFAULT_STYLE, TONES, normalise_profile, normalise_style
+from .services.cards import briefing_is_current
 
 ACTIVE_STATUSES = ("running", "judging", "planning")
 
@@ -30,7 +31,16 @@ def get_rudolph(db: Session, user: User) -> Rudolph:
     return rudolph
 
 
-def clean_briefing(briefing: Optional[dict[str, Any]]) -> Optional[dict[str, Any]]:
+def _briefing_trusted(user: User, rudolph: Rudolph) -> bool:
+    """이 브리핑을 주인에 대한 사실로 보여 줘도 되는가 (cards.Owner.trusted_briefing과 같은 기준)."""
+    return bool(rudolph.briefing) and (
+        bool(user.is_demo)
+        or briefing_is_current(rudolph.briefing, user.nickname, user.gender, normalise_profile(user.profile))
+    )
+
+
+def clean_briefing(user: User, rudolph: Rudolph) -> Optional[dict[str, Any]]:
+    briefing = rudolph.briefing
     if not briefing:
         return None
     return {
@@ -38,6 +48,8 @@ def clean_briefing(briefing: Optional[dict[str, Any]]) -> Optional[dict[str, Any
         "selling_points": [str(x) for x in briefing.get("selling_points") or []],
         "cautions": [str(x) for x in briefing.get("cautions") or []],
         "pitch": str(briefing.get("pitch", "")),
+        # 예전 형식이거나 그 뒤 프로필·자료가 바뀐 브리핑. 화면은 내용을 숨기고 새로 받아 온다.
+        "stale": not _briefing_trusted(user, rudolph),
     }
 
 
@@ -73,7 +85,7 @@ def me_out(db: Session, user: User) -> dict[str, Any]:
             "name": rudolph.name,
             "style": normalise_style(rudolph.style),
             "tone": rudolph.tone if rudolph.tone in TONES else "formal",
-            "briefing": clean_briefing(rudolph.briefing),
+            "briefing": clean_briefing(user, rudolph),
         },
         "documents": [
             {"id": d.id, "filename": d.filename, "chunks": d.chunks, "chars": d.chars, "created_at": iso(d.created_at)}
@@ -83,7 +95,7 @@ def me_out(db: Session, user: User) -> dict[str, Any]:
 
 
 def _one_liner(user: User, rudolph: Rudolph) -> str:
-    if rudolph.briefing and rudolph.briefing.get("one_liner"):
+    if _briefing_trusted(user, rudolph) and rudolph.briefing.get("one_liner"):
         return str(rudolph.briefing["one_liner"])
     p = normalise_profile(user.profile)
     bits = [p["job"]] if p["job"] else []
