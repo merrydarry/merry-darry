@@ -4,7 +4,7 @@ import {
   DAY_NOTES, MAX_SLOTS, MBTI_PAIRS, SEASON, SLOT_TIMES, WEEKDAYS, parseSlot, slotOf, sortSlots, weekdayOf,
 } from '../lib/options'
 import type { SlotTime } from '../lib/options'
-import { cx } from './ui'
+import { CHIP_MAX_LENGTH, cx, isComposingKey } from './ui'
 
 /* ── MBTI: 네 쌍에서 하나씩 ─────────────────────────── */
 
@@ -103,7 +103,7 @@ export function TagInput({
   const paper = tone === 'paper'
 
   const add = (raw: string) => {
-    const items = raw.split(/[,\n]/).map((x) => x.trim().slice(0, 30)).filter(Boolean)
+    const items = raw.split(/[,\n]/).map((x) => x.trim().slice(0, CHIP_MAX_LENGTH)).filter(Boolean)
     if (!items.length) return
     const next = [...value]
     for (const item of items) if (!next.includes(item) && next.length < max) next.push(item)
@@ -151,7 +151,7 @@ export function TagInput({
           value={text}
           onChange={(e) => (e.target.value.includes(',') ? add(e.target.value) : setText(e.target.value))}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+            if (e.key === 'Enter' && !isComposingKey(e)) {
               e.preventDefault()
               add(text)
             } else if (e.key === 'Backspace' && !text && value.length) {
@@ -162,12 +162,17 @@ export function TagInput({
           disabled={full}
           placeholder={full ? `최대 ${max}개까지 적을 수 있어요` : value.length ? '더 적기' : placeholder}
           aria-label={`${label} 직접 입력`}
-          maxLength={40}
+          maxLength={CHIP_MAX_LENGTH}
           className={cx(
             'h-8 min-w-[9rem] flex-1 bg-transparent px-1.5 text-[14.5px] focus:outline-none',
             paper ? 'text-ink placeholder:text-ink-soft/60' : 'text-snow placeholder:text-frost-dim',
           )}
         />
+        {text && (
+          <span className={cx('mr-1 font-mono text-[11px] tabular-nums', paper ? 'text-ink-soft' : 'text-frost-dim')} aria-live="polite">
+            {text.length}/{CHIP_MAX_LENGTH}
+          </span>
+        )}
       </div>
       <p className={cx('mt-2 text-[12.5px] leading-relaxed', paper ? 'text-ink-soft' : 'text-frost-dim')}>
         {hint ?? '떠오르는 대로 자유롭게 적고 Enter를 눌러 주세요.'}

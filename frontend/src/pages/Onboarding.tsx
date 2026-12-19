@@ -20,7 +20,6 @@ type Draft = {
   nickname: string
   gender: Me['gender']
   seeking: Me['seeking']
-  contact: string
   profile: Profile
   rudolphName: string
   style: RudolphStyle
@@ -35,7 +34,6 @@ const EMPTY_PROFILE: Profile = {
 const SAMPLE: Partial<Draft> = {
   gender: 'male',
   seeking: 'female',
-  contact: '카카오톡 ID: rudolph_owner',
   profile: {
     job: 'AI 스타트업 백엔드 개발자',
     mbti: 'ENTP',
@@ -69,7 +67,6 @@ function draftFrom(me?: Me): Draft {
     nickname: me?.nickname ?? '',
     gender: me?.gender ?? 'male',
     seeking: me?.seeking ?? 'female',
-    contact: me?.contact ?? '',
     profile: { ...EMPTY_PROFILE, ...(me?.profile ?? {}) },
     rudolphName: me?.rudolph.name ?? '',
     style: { ...DEFAULT_STYLE, ...(me?.rudolph.style ?? {}) },
@@ -77,9 +74,9 @@ function draftFrom(me?: Me): Draft {
   }
 }
 
-/** 채용 도중에 나갔다 돌아온 경우: 첫 단계(연락처까지)를 이미 저장했다면 다음 단계부터 */
+/** 채용 도중에 나갔다 돌아온 경우: 사진(2단계)까지 올렸다면 첫 단계는 저장된 것이므로 다음 단계부터 */
 function resumeFromAbout(mode: 'create' | 'edit', me?: Me): boolean {
-  return mode === 'create' && !!me && !me.onboarded && !!me.contact
+  return mode === 'create' && !!me && !me.onboarded && !!me.photo_url
 }
 
 /**
@@ -131,7 +128,6 @@ export default function OnboardingModal({
   const validate = (): string => {
     if (step === 0) {
       if (!draft.nickname.trim()) return '닉네임을 알려 주세요.'
-      if (!draft.contact.trim()) return '연락처를 적어 주세요. 양쪽이 모두 수락했을 때만 공개됩니다.'
     }
     if (step === 1) {
       if (!me?.photo_url) return '프로필 사진을 올려 주세요. 두 분이 모두 수락한 뒤에만 상대에게 공개됩니다.'
@@ -154,7 +150,7 @@ export default function OnboardingModal({
     try {
       if (step === 0) {
         setMe(await api.updateMe({
-          nickname: draft.nickname.trim(), gender: draft.gender, seeking: draft.seeking, contact: draft.contact.trim(),
+          nickname: draft.nickname.trim(), gender: draft.gender, seeking: draft.seeking,
         }))
         setStep(1)
       } else if (step === 1 || step === 2) {
@@ -380,14 +376,7 @@ function StepAccount({
           ))}
         </Group>
       </div>
-      <Field label="연락처" required hint="양쪽이 모두 수락해야 공개">
-        <Input
-          value={draft.contact}
-          onChange={(e) => set('contact', e.target.value)}
-          placeholder="카카오톡 ID, 인스타그램, 전화번호 중 편한 것"
-          maxLength={80}
-        />
-      </Field>
+      <p className="text-[12.5px] leading-relaxed text-frost-dim">연락처는 지금 받지 않습니다. 매칭이 성사되어 수락하실 때 상대에게 공개할 연락처를 적게 됩니다.</p>
     </>
   )
 }

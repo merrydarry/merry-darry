@@ -2,16 +2,17 @@ import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowRight, Camera, Check, PencilLine, RotateCcw, SendHorizontal, X } from 'lucide-react'
+import { ArrowRight, Camera, Check, Maximize2, Palette, PencilLine, RotateCcw, SendHorizontal, X } from 'lucide-react'
 import { api, ApiError } from '../lib/api'
 import type { AssistantMessage, AssistantState, AssistantStats, Proposal } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { slotLabel, TONE } from '../lib/options'
 import ChatLine from '../components/ChatLine'
 import { IntroCardsPanel } from '../components/IntroCards'
+import Modal from '../components/Modal'
 import Portrait from '../components/Portrait'
 import Rudolph from '../components/Rudolph'
-import { Button, cx, ErrorNote, Pill, Spinner } from '../components/ui'
+import { Button, cx, ErrorNote, Pill, Spinner, submitOnEnter } from '../components/ui'
 import OnboardingModal from './Onboarding'
 
 const FALLBACK_SUGGESTIONS = ['지금까지 몇 명 탐색했어?', '이 서비스 어떻게 돌아가?', '러닝 모임용 소개서 만들어줘', '사는 곳을 서울 성수로 바꿔줘']
@@ -27,8 +28,10 @@ export default function MyRudolph() {
   const [error, setError] = useState('')
   /** 이 화면에서 새로 받은 답만 타자기 효과로 표시 */
   const [typingId, setTypingId] = useState<string | null>(null)
+  /** 크게 띄운 수정 제안서 (채팅 안 카드는 작아서 결재는 팝업에서) */
+  const [viewProposalId, setViewProposalId] = useState<string | null>(null)
   const scroller = useRef<HTMLDivElement>(null)
-  const inputRef = useRef<HTMLInputElement>(null)
+  const inputRef = useRef<HTMLTextAreaElement>(null)
 
   const editStep = params.get('edit')
   const editing = editStep !== null
@@ -50,6 +53,7 @@ export default function MyRudolph() {
       apply(state)
       const last = state.messages[state.messages.length - 1]
       if (last?.role === 'assistant') setTypingId(last.id)
+      if (last?.proposal?.status === 'pending') setViewProposalId(last.proposal.id)
     },
     onError: (e) => setError(e instanceof ApiError ? e.message : '루돌프가 답하지 못했습니다. 다시 시도해 주세요.'),
     onSettled: () => setPendingText(null),
@@ -61,6 +65,7 @@ export default function MyRudolph() {
     onSuccess: (res) => {
       apply(res)
       setMe(res.me)
+      setViewProposalId(null)
       qc.invalidateQueries({ queryKey: ['village'] })
       const last = res.messages[res.messages.length - 1]
       if (last?.role === 'assistant') setTypingId(last.id)
@@ -80,6 +85,7 @@ export default function MyRudolph() {
   })
 
   const messages = chat.data?.messages ?? []
+  const viewProposal = messages.find((m) => m.proposal?.id === viewProposalId)?.proposal ?? null
   const count = messages.length
   useEffect(() => {
     const el = scroller.current
@@ -158,8 +164,7 @@ export default function MyRudolph() {
                   rudolphName={name}
                   typeIn={m.id === typingId}
                   onTyped={() => setTypingId((id) => (id === m.id ? null : id))}
-                  busy={resolve.isPending}
-                  onResolve={(decision) => m.proposal && resolve.mutate({ id: m.proposal.id, decision })}
+                  onOpenProposal={() => m.proposal && setViewProposalId(m.proposal.id)}
                 />
               ))}
               {pendingText && (
@@ -191,15 +196,17 @@ export default function MyRudolph() {
               <ErrorNote>{error}</ErrorNote>
             </div>
           )}
-          <form onSubmit={submit} className="flex items-center gap-2">
-            <input
+          <form onSubmit={submit} className="flex items-end gap-2">
+            <textarea
               ref={inputRef}
+              rows={1}
               value={text}
               onChange={(e) => setText(e.target.value)}
+              onKeyDown={submitOnEnter}
               placeholder={`${name}에게 물어보거나 시켜 보세요`}
               maxLength={1000}
               aria-label="루돌프에게 보낼 메시지"
-              className="h-12 min-w-0 flex-1 rounded-2xl border border-white/10 bg-night-900/70 px-4 text-[15px] text-snow placeholder:text-frost-dim focus:border-gold/70 focus:outline-none focus:ring-4 focus:ring-gold/10"
+              className="field-sizing-content max-h-36 min-h-12 min-w-0 flex-1 resize-none rounded-2xl border border-white/10 bg-night-900/70 px-4 py-3 text-[15px] leading-6 text-snow placeholder:text-frost-dim focus:border-gold/70 focus:outline-none focus:ring-4 focus:ring-gold/10"
             />
             <Button type="submit" aria-label="보내기" disabled={!text.trim()} loading={ask.isPending} className="size-12 shrink-0 px-0">
               {!ask.isPending && <SendHorizontal className="size-4.5" />}
@@ -242,7 +249,7 @@ export default function MyRudolph() {
                 <p className="mt-0.5 text-[12.5px] leading-relaxed text-ink-soft">
                   {[me.profile.job, me.profile.region, me.profile.age ? `${me.profile.age}세` : '', me.profile.mbti].filter(Boolean).join(' · ') || '아직 적은 내용이 없습니다'}
                 </p>
-                <p className="mt-2 truncate text-[12px] text-ink-soft">연락처 · {me.contact || '미등록'}</p>
+                <p className="mt-2 truncate text-[12px] text-ink-soft">연락처 · {me.contact || '매칭 수락 때 입력'}</p>
               </div>
             </div>
 
@@ -261,8 +268,11 @@ export default function MyRudolph() {
               <Button variant="paper" size="sm" icon={<Camera className="size-3.5" />} onClick={() => setParams({ edit: '1' }, { replace: true })}>
                 사진 · 문서
               </Button>
+              <Button variant="paper" size="sm" icon={<Palette className="size-3.5" />} onClick={() => setParams({ edit: '3' }, { replace: true })}>
+                루돌프 꾸미기
+              </Button>
             </div>
-            <p className="mt-3 text-[11.5px] leading-relaxed text-ink-soft">말로 시키셔도 됩니다. “사는 곳을 서울 성수로 바꿔줘”</p>
+            <p className="mt-3 text-[11.5px] leading-relaxed text-ink-soft">말로 시키셔도 됩니다. “사는 곳을 서울 성수로 바꿔줘”, “코 색을 민트로 바꿔줘”</p>
           </div>
         </div>
 
@@ -281,6 +291,17 @@ export default function MyRudolph() {
         </button>
       </aside>
 
+      {viewProposal && (
+        <Modal label="수정 제안서" onClose={() => setViewProposalId(null)} dismissable={!resolve.isPending} className="max-h-[92dvh] overflow-y-auto sm:max-w-[560px]">
+          <ProposalCard
+            proposal={viewProposal}
+            large
+            busy={resolve.isPending}
+            onResolve={(decision) => resolve.mutate({ id: viewProposal.id, decision })}
+          />
+        </Modal>
+      )}
+
       {editing && (
         <OnboardingModal
           mode="edit"
@@ -298,21 +319,20 @@ export default function MyRudolph() {
 }
 
 function Line({
-  message: m, rudolphName, typeIn, onTyped, busy, onResolve,
+  message: m, rudolphName, typeIn, onTyped, onOpenProposal,
 }: {
   message: AssistantMessage
   rudolphName: string
   typeIn: boolean
   onTyped: () => void
-  busy: boolean
-  onResolve: (decision: 'approve' | 'reject') => void
+  onOpenProposal: () => void
 }) {
   const { me } = useAuth()
   if (m.role === 'user') return <UserBubble text={m.content} />
   return (
     <div className="space-y-2.5">
       <ChatLine side="left" name={rudolphName} style={me?.rudolph.style} text={m.content} typeIn={typeIn} onTyped={onTyped} />
-      {m.proposal && <ProposalCard proposal={m.proposal} busy={busy} onResolve={onResolve} />}
+      {m.proposal && <ProposalCard proposal={m.proposal} onOpen={onOpenProposal} />}
     </div>
   )
 }
@@ -328,22 +348,51 @@ function UserBubble({ text }: { text: string }) {
 }
 
 /** 수정 제안서: 주인님이 승인해야만 반영 (Human-in-the-loop) */
-function ProposalCard({ proposal: p, busy, onResolve }: { proposal: Proposal; busy: boolean; onResolve: (decision: 'approve' | 'reject') => void }) {
+// - 채팅 안(large 아님): 요약만 보이고 결재는 '크게 보기' 팝업에서
+// - 팝업(large): 변경 전 → 후 전체와 승인·반려 버튼
+function ProposalCard({
+  proposal: p, large = false, busy = false, onResolve, onOpen,
+}: {
+  proposal: Proposal
+  large?: boolean
+  busy?: boolean
+  onResolve?: (decision: 'approve' | 'reject') => void
+  onOpen?: () => void
+}) {
   const pending = p.status === 'pending'
+  if (!large && pending) {
+    return (
+      <div className="ml-[58px] max-w-[440px] animate-rise">
+        <button
+          type="button"
+          onClick={onOpen}
+          className="paper flex w-full items-center justify-between gap-3 rounded-2xl px-4 py-3 text-left transition-transform hover:-translate-y-0.5"
+        >
+          <span className="min-w-0">
+            <span className="label-mono block text-nose">수정 제안서 · 결재 대기 {p.changes.length}건</span>
+            <span className="mt-1 block truncate text-[13.5px] font-semibold text-ink">{p.summary || p.changes.map((c) => c.label).join(', ')}</span>
+          </span>
+          <span className="flex shrink-0 items-center gap-1 text-[12.5px] font-bold text-nose">
+            <Maximize2 className="size-3.5" /> 크게 보고 결재
+          </span>
+        </button>
+      </div>
+    )
+  }
   return (
-    <div className="ml-[58px] max-w-[440px] animate-rise">
-      <div className={cx('paper relative overflow-hidden rounded-2xl', !pending && 'opacity-95')}>
+    <div className={cx(!large && 'ml-[58px] max-w-[440px] animate-rise')}>
+      <div className={cx('paper relative overflow-hidden', large ? 'rounded-none sm:rounded-[24px]' : 'rounded-2xl', !pending && 'opacity-95')}>
         <div className="flex items-center justify-between border-b border-ink/10 px-4 py-2.5">
           <p className="label-mono text-nose">수정 제안서 · 결재 요청</p>
           {p.status === 'expired' && <span className="text-[11px] font-semibold text-ink-soft">새 제안으로 대체됨</span>}
         </div>
-        <div className="px-4 py-3.5">
-          {p.summary && <p className="text-[13.5px] font-semibold leading-relaxed text-ink">{p.summary}</p>}
+        <div className={large ? 'px-6 py-5' : 'px-4 py-3.5'}>
+          {p.summary && <p className={cx('font-semibold leading-relaxed text-ink', large ? 'text-[16px]' : 'text-[13.5px]')}>{p.summary}</p>}
           <ul className={cx('space-y-2', p.summary && 'mt-3')}>
             {p.changes.map((c) => (
               <li key={c.field} className="rounded-xl border border-ink/10 bg-white/70 px-3 py-2">
                 <p className="text-[11px] font-bold text-ink-soft">{c.label}</p>
-                <p className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-[13.5px] leading-relaxed">
+                <p className={cx('mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 leading-relaxed', large ? 'text-[15.5px]' : 'text-[13.5px]')}>
                   <span className="text-ink-soft line-through decoration-ink/30">{c.before || '비어 있음'}</span>
                   <ArrowRight className="size-3 shrink-0 translate-y-0.5 text-nose" />
                   <span className="font-bold text-ink">{c.after || '비움'}</span>
@@ -354,10 +403,10 @@ function ProposalCard({ proposal: p, busy, onResolve }: { proposal: Proposal; bu
 
           {pending ? (
             <div className="mt-3.5 flex items-center justify-end gap-2">
-              <Button variant="danger" size="sm" icon={<X className="size-3.5" />} onClick={() => onResolve('reject')} disabled={busy}>
+              <Button variant="danger" size={large ? 'md' : 'sm'} icon={<X className="size-3.5" />} onClick={() => onResolve?.('reject')} disabled={busy}>
                 반려
               </Button>
-              <Button size="sm" icon={<Check className="size-3.5" />} onClick={() => onResolve('approve')} loading={busy}>
+              <Button size={large ? 'md' : 'sm'} icon={<Check className="size-3.5" />} onClick={() => onResolve?.('approve')} loading={busy}>
                 승인하고 반영
               </Button>
             </div>

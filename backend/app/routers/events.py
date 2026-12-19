@@ -14,9 +14,9 @@ from sqlalchemy.orm import Session
 
 from ..db import get_db
 from ..deps import current_user
-from ..models import Event, EventParticipant, Notification, User
-from ..schemas import CardPick
-from ..serializers import busy_user_ids, get_rudolph, load_pairs, public_rudolph
+from ..models import Event, EventMessage, EventParticipant, Notification, User
+from ..schemas import CardPick, ChatIn
+from ..serializers import busy_user_ids, event_chat_out, get_rudolph, load_pairs, public_rudolph
 from ..services import events as svc
 from ..services import intro_cards
 from ..services.cards import owner_card
@@ -25,6 +25,7 @@ log = logging.getLogger("merrydarry.events")
 router = APIRouter(prefix="/events", tags=["events"])
 
 MAX_TAGS = 6
+MAX_TAG_LENGTH = 12  # 프론트 칩 입력(CHIP_MAX_LENGTH)과 같은 값
 
 
 class EventIn(BaseModel):
@@ -54,7 +55,9 @@ def _clean_input(body: EventIn) -> dict[str, Any]:
     category = re.sub(r"\s+", " ", body.category).strip()[:20] or "기타"
     tags: list[str] = []
     for raw in body.tags:
-        tag = re.sub(r"\s+", " ", str(raw)).strip().lstrip("#").strip()[:20]
+        tag = re.sub(r"\s+", " ", str(raw)).strip().lstrip("#").strip()
+        if len(tag) > MAX_TAG_LENGTH:
+            _fail(f"키워드는 {MAX_TAG_LENGTH}자 이하로 입력해 주세요.")
         if tag and tag not in tags:
             tags.append(tag)
     if len(tags) > MAX_TAGS:
@@ -233,3 +236,33 @@ def cancel_event(event_id: str, user: User = Depends(current_user), db: Session 
         svc.push_cancelled(db, event, user)
         db.commit()
     return Response(status_code=204)
+
+
+# ── 모임 채팅방 ─────────────────────────────────────────────────────────────
+# - 지금 참가 중인 사람(호스트 포함)만 읽고 쓰기 → 참여를 취소하면 바로 못 봄
+# - 취소된 모임은 읽기만
+
+
+def _member_event(db: Session, event_id: str, user: User) -> Event:
+    event = _get_event(db, event_id)
+    if db.get(EventParticipant, (event.id, user.id)) is None:
+        raise HTTPException(status_code=403, detail="모임에 참여한 분만 채팅방에 들어갈 수 있습니다.")
+    return event
+
+
+@router.get("/{event_id}/chat")
+def get_event_chat(event_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return event_chat_out(db, _member_event(db, event_id, user), user)
+
+
+@router.post("/{event_id}/chat")
+def post_event_chat(event_id: str, body: ChatIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    event = _member_event(db, event_id, user)
+    if event.status == "cancelled":
+        raise HTTPException(status_code=409, detail="취소된 모임에서는 메시지를 보낼 수 없습니다.")
+    content = body.content.strip()
+    if not content:
+        raise HTTPException(status_code=422, detail="메시지를 입력해 주세요.")
+    db.add(EventMessage(event_id=event.id, sender_id=user.id, content=content))
+    db.commit()
+    return event_chat_out(db, event, user)

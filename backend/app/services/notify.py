@@ -112,7 +112,8 @@ def match_created(db: Session, match: Match) -> None:
             "match_created",
             "소개팅 결과 보고서가 도착했습니다",
             f"{josa(rudolph.name, '이/가')} {partner.nickname}님 측 비서와 합의를 마쳤습니다. "
-            "대화록을 확인하시고 결재해 주십시오. 사진과 연락처는 두 분이 모두 수락하신 뒤에 공개됩니다.",
+            "대화록을 확인하시고 결재해 주십시오. 사진과 연락처는 두 분이 모두 수락하신 뒤에 공개됩니다."
+            + ("" if (owner.contact or "").strip() else " 수락하실 때 상대에게 공개할 연락처를 함께 적어 주시면 됩니다."),
             f"/matches/{match.id}",
             {"match_id": match.id},
             actor_id=partner.id,

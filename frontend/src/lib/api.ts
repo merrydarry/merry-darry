@@ -229,6 +229,17 @@ export type EventStatus = 'open' | 'full' | 'ended' | 'cancelled'
 export type EventPerson = PublicRudolph & {
   card: { intro: string; hobbies: string[]; values: string[]; photo_url: string | null } | null
 }
+export type EventChatMessage = {
+  id: string
+  sender_id: string
+  nickname: string
+  style: RudolphStyle | null
+  is_host: boolean
+  content: string
+  created_at: string
+}
+/** 모임 채팅방: 참가자(호스트 포함)만, 취소된 모임은 읽기만 */
+export type EventChat = { messages: EventChatMessage[]; read_only: boolean }
 export type CommunityEvent = {
   id: string
   title: string
@@ -388,8 +399,9 @@ export const api = {
 
   matches: () => request<Match[]>('/matches'),
   match: (id: string) => request<MatchDetail>(`/matches/${id}`),
-  decide: (id: string, decision: 'accepted' | 'declined') =>
-    request<MatchDetail>(`/matches/${id}/decision`, { method: 'POST', body: json({ decision }) }),
+  /** 수락할 때 contact를 보내면 상대에게 공개할 연락처로 저장 (저장된 연락처가 없으면 필수) */
+  decide: (id: string, decision: 'accepted' | 'declined', contact?: string) =>
+    request<MatchDetail>(`/matches/${id}/decision`, { method: 'POST', body: json({ decision, contact }) }),
   chat: (id: string) => request<ChatMessage[]>(`/matches/${id}/chat`),
   sendChat: (id: string, content: string) =>
     request<ChatMessage[]>(`/matches/${id}/chat`, { method: 'POST', body: json({ content }) }),
@@ -414,6 +426,9 @@ export const api = {
     request<CommunityEvent>(`/events/${id}/join`, { method: 'POST', body: json(cardId ? { card_id: cardId } : {}) }),
   leaveEvent: (id: string) => request<CommunityEvent>(`/events/${id}/join`, { method: 'DELETE' }),
   cancelEvent: (id: string) => request<void>(`/events/${id}`, { method: 'DELETE' }),
+  eventChat: (id: string) => request<EventChat>(`/events/${id}/chat`),
+  sendEventChat: (id: string, content: string) =>
+    request<EventChat>(`/events/${id}/chat`, { method: 'POST', body: json({ content }) }),
   scoutEvents: () => request<{ suggestions: CommunityEvent[]; created: number }>('/events/scout', { method: 'POST' }),
 
   notifications: () => request<NotificationList>('/notifications'),
