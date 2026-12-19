@@ -4,7 +4,7 @@ import {
   DAY_NOTES, MAX_SLOTS, MBTI_PAIRS, SEASON, SLOT_TIMES, WEEKDAYS, parseSlot, slotOf, sortSlots, weekdayOf,
 } from '../lib/options'
 import type { SlotTime } from '../lib/options'
-import { CHIP_MAX_LENGTH, cx } from './ui'
+import { CHIP_MAX_LENGTH, cx, isComposingKey } from './ui'
 
 /* ── MBTI: 네 쌍에서 하나씩 ─────────────────────────── */
 
@@ -151,7 +151,7 @@ export function TagInput({
           value={text}
           onChange={(e) => (e.target.value.includes(',') ? add(e.target.value) : setText(e.target.value))}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+            if (e.key === 'Enter' && !isComposingKey(e)) {
               e.preventDefault()
               add(text)
             } else if (e.key === 'Backspace' && !text && value.length) {

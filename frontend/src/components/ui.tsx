@@ -105,7 +105,7 @@ export function ChipInput({
           if (e.key !== 'Enter') return
           e.preventDefault()
           // 한글 조합 중 Enter는 조합 확정만 (다음 Enter에서 추가)
-          if (!e.nativeEvent.isComposing) onAdd()
+          if (!isComposingKey(e)) onAdd()
         }}
         placeholder="직접 입력"
         maxLength={CHIP_MAX_LENGTH}
@@ -125,8 +125,11 @@ export function ChipInput({
 }
 
 /* ── 입력 ─────────────────────────────────────────────── */
+// 한글 조합 확정용 키 입력 여부 (Safari는 조합 확정 Enter에서 isComposing이 이미 false이고 keyCode만 229)
+export const isComposingKey = (e: KeyboardEvent) => e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229
+
 // 한글 조합 중 Enter는 조합 확정용이라 건너뜀 (맥 Chrome·Safari는 조합 중 Enter가 keydown으로 한 번 더 들어옴)
-export const isPlainEnter = (e: KeyboardEvent) => e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing
+export const isPlainEnter = (e: KeyboardEvent) => e.key === 'Enter' && !e.shiftKey && !isComposingKey(e)
 
 // 채팅 입력: Enter는 전송, Shift+Enter는 줄바꿈
 export function submitOnEnter(e: KeyboardEvent<HTMLTextAreaElement>) {
