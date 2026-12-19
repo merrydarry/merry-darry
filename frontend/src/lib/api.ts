@@ -52,6 +52,8 @@ export type IntroCard = {
   photo_url: string | null
   /** 이 소개서만의 사진을 올렸는지 여부 (false면 기본 사진 사용) */
   own_photo: boolean
+  /** 이 소개서에만 올린 자료 (기본 소개서는 공통 자료를 쓰므로 항상 빈 목록) */
+  documents: DocumentInfo[]
 }
 export type IntroCardInput = { title: string; intro: string; hobbies: string[]; values: string[] }
 /** 어떤 소개서로 다녀왔는지에 대한 기록 */
@@ -385,6 +387,12 @@ export const api = {
   },
   deleteCardPhoto: (id: string) => request<Me>(`/me/cards/${id}/photo`, { method: 'DELETE' }),
 
+  /** 소개서 한 장에만 쓰는 자료 (지울 때는 deleteDocument) */
+  uploadCardDocument: (id: string, file: File) => {
+    const form = new FormData()
+    form.append('file', file)
+    return request<Me>(`/me/cards/${id}/documents`, { method: 'POST', body: form })
+  },
   village: () => request<Village>('/village'),
   /** cardId: 들려 보낼 자기소개서 (없으면 기본 소개서) */
   scout: (cardId?: string) =>

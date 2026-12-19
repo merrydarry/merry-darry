@@ -147,6 +147,9 @@ export const MBTI_PAIRS: { key: string; options: [{ letter: string; label: strin
 // 자기소개서 이름 예시
 export const CARD_TITLE_EXAMPLES = ['러닝 모임용', '보드게임 모임용', '전시 메이트용', '맛집 탐방용']
 export const MAX_CARDS = 6
+/** 공통 자료 · 소개서 한 장에 올릴 수 있는 자료 수 (백엔드 routers/me.py와 같은 값) */
+export const MAX_DOCUMENTS = 8
+export const MAX_CARD_DOCUMENTS = 3
 export const REGION_CHIPS = ['서울', '경기', '인천', '부산', '대구', '대전', '광주', '그 외']
 
 export const GENDER_LABEL = { male: '남성', female: '여성', other: '기타' } as const
