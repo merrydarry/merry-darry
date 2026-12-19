@@ -1,0 +1,223 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * 메리대리 디자인 토큰
+ * - 중립 바탕 + 절제된 브랜드 레드. 크림·골드·민트는 일러스트 영역과 상태 표시에만.
+ * - 간격 4px 단위(4/8/12/16/24/32/48/64), 라운드: 버튼·입력 10 · 카드 16 · 배지 6
+ * - 기본 구분은 테두리, 그림자는 떠 있는 레이어(다이얼로그·팝오버·토스트)에만.
+ */
+:root {
+  --radius: 16px;
+  --radius-control: 10px;
+  --radius-tag: 6px;
+
+  --background: #f7f7f5;      /* 서비스 바탕 */
+  --surface: #ffffff;         /* 카드·패널 */
+  --foreground: #191f28;
+  --muted: #f2f3f5;
+  --muted-foreground: #5f6673;
+  --border: #e5e7eb;
+  --input: #d9dce1;
+
+  --primary: #d93033;         /* 브랜드 레드 (흰 글자 대비 4.75:1) */
+  --primary-hover: #c42a2d;
+  --primary-foreground: #ffffff;
+  --brand-tint: #fdeceb;      /* 레드 연한 면 */
+  --brand-ink: #b3261e;       /* 연한 면 위 레드 글자 */
+  --secondary: #f2f3f5;
+  --secondary-foreground: #191f28;
+  --success: #12805c;
+  --success-tint: #e6f4ee;
+  --warning-ink: #8a5a00;
+  --warning-tint: #fdf3dc;
+  --destructive: #b42318;
+  --destructive-tint: #fdecea;
+  --ring: #d93033;
+
+  /* 일러스트 전용 */
+  --cream: #f4efe4;
+  --cream-deep: #ebe3d2;
+  --gold: #f4c152;
+  --mint: #5cc8a0;
+  --navy: #1b2233;
+}
+
+@theme inline {
+  --font-sans: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --radius-sm: var(--radius-tag);
+  --radius-md: var(--radius-control);
+  --radius-lg: var(--radius-control);
+  --radius-xl: 12px;
+  --radius-2xl: var(--radius);
+  --radius-3xl: 24px;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--surface);
+  --color-card-foreground: var(--foreground);
+  --color-surface: var(--surface);
+  --color-popover: var(--surface);
+  --color-popover-foreground: var(--foreground);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--brand-tint);
+  --color-accent-foreground: var(--brand-ink);
+  --color-brand-tint: var(--brand-tint);
+  --color-brand-ink: var(--brand-ink);
+  --color-success: var(--success);
+  --color-success-tint: var(--success-tint);
+  --color-warning-ink: var(--warning-ink);
+  --color-warning-tint: var(--warning-tint);
+  --color-destructive: var(--destructive);
+  --color-destructive-tint: var(--destructive-tint);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-cream: var(--cream);
+  --color-cream-deep: var(--cream-deep);
+  --color-gold: var(--gold);
+  --color-mint: var(--mint);
+  --color-navy: var(--navy);
+
+  /* 타입 스케일: caption 12/13 · body 14/16 · heading 20/24 · display 28/32/36 (+ 랜딩 히어로 44) */
+  --text-caption: 12px;
+  --text-caption-lg: 13px;
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    scroll-behavior: smooth;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-family: var(--font-sans);
+    line-height: 1.6;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
+  h1, h2, h3 {
+    line-height: 1.35;
+  }
+  ::selection {
+    background: #fbd0cc;
+  }
+}
+
+/* ───────── 모션: 절제된 피드백만 ───────── */
+.press {
+  transition: transform 0.16s var(--ease-spring), background-color 0.16s, color 0.16s, border-color 0.16s;
+}
+.press:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.lift {
+  transition: border-color 0.2s, transform 0.2s var(--ease-spring);
+}
+.lift:hover {
+  transform: translateY(-2px);
+  border-color: #d4d7dc;
+}
+
+.enter > * {
+  animation: enter 0.8s var(--ease-spring) both;
+}
+.enter > *:nth-child(2) { animation-delay: 0.06s; }
+.enter > *:nth-child(3) { animation-delay: 0.12s; }
+.enter > *:nth-child(4) { animation-delay: 0.18s; }
+@keyframes enter {
+  from { opacity: 0; transform: translateY(12px); }
+}
+
+.fade-in { animation: fade-in 0.2s ease-out; }
+@keyframes fade-in { from { opacity: 0; } }
+.pop-in {
+  animation: pop-in 0.22s var(--ease-spring);
+  transform-origin: var(--radix-popover-content-transform-origin, var(--radix-dropdown-menu-content-transform-origin, top));
+}
+@keyframes pop-in { from { opacity: 0; transform: scale(0.97) translateY(-2px); } }
+.dialog-in { animation: dialog-in 0.28s var(--ease-spring); }
+@keyframes dialog-in { from { opacity: 0; transform: translate(-50%, -48%) scale(0.98); } }
+.sheet-in { animation: sheet-up 0.36s var(--ease-spring); }
+@keyframes sheet-up { from { transform: translateY(100%); } }
+@media (min-width: 768px) {
+  .sheet-in { animation-name: sheet-left; }
+  @keyframes sheet-left { from { transform: translateX(100%); } }
+}
+.bubble-in { animation: bubble-in 0.4s var(--ease-spring); }
+@keyframes bubble-in { from { opacity: 0; transform: translateY(6px); } }
+.cheer { animation: cheer 0.9s var(--ease-spring); }
+@keyframes cheer {
+  0% { transform: translateY(0) scale(1); }
+  30% { transform: translateY(-14px) scale(1.04) rotate(-3deg); }
+  60% { transform: translateY(0) scale(0.98) rotate(2deg); }
+  100% { transform: none; }
+}
+
+/* 루돌프 일러스트 동작 */
+.hop { animation: hop 0.42s ease-in-out infinite; transform-origin: 50% 100%; }
+@keyframes hop {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  25% { transform: translateY(-10px) rotate(-3deg); }
+  50% { transform: translateY(-2px); }
+  75% { transform: translateY(-8px) rotate(2deg); }
+}
+.idle { animation: idle 2.4s ease-in-out infinite; transform-origin: 50% 100%; }
+@keyframes idle {
+  0%, 100% { transform: translateY(0) scaleY(1); }
+  50% { transform: translateY(-2px) scaleY(1.02); }
+}
+.sway { animation: sway 5s ease-in-out infinite; transform-origin: 50% 100%; }
+@keyframes sway {
+  0%, 100% { transform: rotate(-1deg); }
+  50% { transform: rotate(1deg); }
+}
+.dot { animation: dot 1.2s ease-in-out infinite; }
+@keyframes dot {
+  0%, 60%, 100% { opacity: 0.3; transform: translateY(0); }
+  30% { opacity: 1; transform: translateY(-2px); }
+}
+.snowfall span {
+  position: absolute;
+  top: -12px;
+  border-radius: 9999px;
+  background: #fff;
+  box-shadow: 0 0 4px rgba(255, 255, 255, 0.9);
+  animation: fall linear infinite;
+}
+@keyframes fall { to { transform: translateY(640px) translateX(24px); } }
+
+/* 스켈레톤 */
+.skeleton {
+  background: linear-gradient(90deg, #eef0f2 0%, #f6f7f8 50%, #eef0f2 100%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+@keyframes shimmer { to { background-position: -200% 0; } }
+
+/* sonner 토스트 */
+[data-sonner-toast] [data-description] {
+  color: rgba(255, 255, 255, 0.78) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .enter > *, .dialog-in, .sheet-in, .fade-in, .pop-in, .bubble-in, .cheer,
+  .hop, .idle, .sway, .snowfall span, .dot, .skeleton { animation: none !important; }
+  .press:active:not(:disabled), .lift:hover { transform: none; }
+}
+[data-sonner-toast] [data-button] {
+  background: #ffffff !important;
+  color: #191f28 !important;
+  border-radius: 8px !important;
+  font-weight: 600 !important;
+}
