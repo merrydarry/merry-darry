@@ -49,7 +49,7 @@ def list_matches(user: User = Depends(current_user), db: Session = Depends(get_d
 
 @router.post("/open-by-token")
 def open_by_token(body: TokenIn, db: Session = Depends(get_db)):
-    """메일의 '상대 사진 · 대화록 보러 가기' 버튼. 결재는 하지 않고, 해당 매칭을 열 수 있는 세션 토큰만 돌려준다."""
+    """메일의 '상대 사진 · 대화록 보러 가기' 버튼 — 결재 없이, 해당 매칭을 열 수 있는 세션 토큰만 반환"""
     payload = read_token(body.token, "open")
     if not payload:
         raise HTTPException(status_code=400, detail="링크가 만료되었거나 올바르지 않습니다.")
@@ -62,7 +62,7 @@ def open_by_token(body: TokenIn, db: Session = Depends(get_db)):
 
 @router.post("/decide-by-token")
 def decide_by_token(body: TokenIn, db: Session = Depends(get_db)):
-    """메일의 수락/거절 버튼. 서명된 토큰만으로 결재하고, 바로 이어서 쓸 세션 토큰을 돌려준다."""
+    """메일의 수락/거절 버튼 — 서명된 토큰만으로 결재, 이어서 쓸 세션 토큰 반환"""
     payload = read_token(body.token, "decide")
     if not payload or payload.get("d") not in ("accepted", "declined"):
         raise HTTPException(status_code=400, detail="링크가 만료되었거나 올바르지 않습니다.")
@@ -92,7 +92,7 @@ def decide(match_id: str, body: DecisionIn, user: User = Depends(current_user), 
 
 
 # ── 주인끼리의 채팅 ─────────────────────────────────────────────────────────
-# 직접 대화는 연락처와 같은 문 뒤에 있다: 두 주인이 모두 수락해 connected가 된 뒤에만 열린다.
+# 직접 대화는 연락처와 같은 잠금: 두 주인이 모두 수락해 connected가 된 뒤에만 개방
 
 
 @router.get("/{match_id}/chat")
@@ -120,7 +120,7 @@ def post_chat(match_id: str, body: ChatIn, user: User = Depends(current_user), d
 
 @router.post("/{match_id}/chat/demo-reply")
 def demo_reply(match_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    """상대가 데모 주민이고 마지막 메시지가 내 것이면, 페르소나가 한마디 답한다. 그 외에는 아무 일도 하지 않는다."""
+    """상대가 데모 주민이고 마지막 메시지가 내 것이면 페르소나가 한마디 응답 (그 외에는 아무 동작 없음)"""
     match = _my_match(db, match_id, user)
     partner_id = match.b_user_id if match.a_user_id == user.id else match.a_user_id
     pairs = load_pairs(db, [partner_id])
@@ -142,11 +142,11 @@ def demo_reply(match_id: str, user: User = Depends(current_user), db: Session = 
 
     history = [{"sender_id": m["sender_id"], "content": m["content"]} for m in chat_list(db, match.id)]
     persona = owner_card(partner_user, partner_rudolph)
-    db.commit()  # LLM 호출 동안 트랜잭션을 열어 두지 않는다
+    db.commit()  # LLM 호출 동안 트랜잭션을 열어 두지 않음
 
     reply, _engine = agent.demo_chat_reply(persona, user.nickname, history)
     latest = last_message()
-    if latest is not None and latest.id == last.id:  # 그 사이 다른 요청이 이미 답했다면 중복으로 넣지 않는다
+    if latest is not None and latest.id == last.id:  # 그 사이 다른 요청이 이미 답했다면 중복 저장 안 함
         db.add(ChatMessage(match_id=match.id, sender_id=partner_id, content=reply))
         db.commit()
     return chat_list(db, match.id)

@@ -20,7 +20,7 @@ export function formatTime(iso?: string | null) {
 
 type Approval = { label: string; state: Decision | 'done' }
 
-/** 종이 질감의 "소개팅 결과 보고서". 미팅룸과 매칭 상세에서 같이 쓴다. */
+/** 종이 질감의 "소개팅 결과 보고서" (미팅룸과 매칭 상세에서 공용) */
 export default function Report({
   meeting,
   approvals,

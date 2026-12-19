@@ -1,4 +1,4 @@
-"""내 정보 수정의 단일 경로. PUT /me와 '루돌프와 대화'의 수정 승인(HITL)이 같은 함수를 탄다."""
+"""내 정보 수정의 단일 경로 — PUT /me와 '루돌프와 대화'의 수정 승인(HITL)이 같은 함수 사용"""
 from __future__ import annotations
 
 from fastapi import HTTPException
@@ -11,9 +11,11 @@ from . import memory
 
 
 def apply_patch(db: Session, user: User, rudolph: Rudolph, body: MePatch) -> bool:
-    """검증 → 반영 → (필요하면) 프로필 기억·매칭 벡터 재계산. commit은 호출부가 한다.
+    """검증 → 반영 → (필요하면) 프로필 기억·매칭 벡터 재계산
 
-    값이 올바르지 않으면 422 HTTPException. 돌려주는 값은 기억/벡터를 다시 만들었는지 여부.
+    - commit은 호출부 담당
+    - 값이 올바르지 않으면 422 HTTPException
+    - 반환값: 기억/벡터를 다시 만들었는지 여부
     """
     memory_dirty = False
 
@@ -64,6 +66,6 @@ def apply_patch(db: Session, user: User, rudolph: Rudolph, body: MePatch) -> boo
     if memory_dirty:
         memory.rebuild_profile_memory(db, user)
         if user.onboarded:
-            # 프로필이 바뀌면 매칭 벡터도 따라 갱신한다 (브리핑은 사용자가 다시 요청할 때 갱신).
+            # 프로필이 바뀌면 매칭 벡터도 함께 갱신 (브리핑은 사용자가 다시 요청할 때 갱신)
             memory.compute_vectors(user, rudolph)
     return memory_dirty

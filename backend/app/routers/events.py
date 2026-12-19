@@ -1,4 +1,4 @@
-"""커뮤니티 모임. 누구나 호스트가 될 수 있고, 모임이 열리면 루돌프들이 관심사에 맞는 주인에게 알림으로 제안한다."""
+"""커뮤니티 모임 — 누구나 호스트 가능, 모임이 열리면 루돌프들이 관심사에 맞는 주인에게 알림으로 제안"""
 from __future__ import annotations
 
 import logging
@@ -89,7 +89,7 @@ def _open_events(db: Session) -> list[Event]:
 
 @router.get("")
 def list_events(user: User = Depends(current_user), db: Session = Depends(get_db)):
-    """취소된 모임은 빼고, 다가오는 모임을 날짜순으로. 지난 모임은 맨 뒤(최근에 끝난 것부터)."""
+    """취소된 모임은 빼고 다가오는 모임을 날짜순으로, 지난 모임은 맨 뒤 (최근에 끝난 것부터)"""
     today = svc.today()
     events = _open_events(db)
     upcoming = sorted((e for e in events if e.date >= today), key=lambda e: (e.date, e.time, e.created_at))
@@ -109,7 +109,7 @@ def create_event(body: EventIn, user: User = Depends(current_user), db: Session 
     db.add(EventParticipant(event_id=event.id, user_id=user.id))  # 호스트는 자동 참가
     db.flush()
 
-    db.commit()  # 모임 자체는 여기서 확정. 아래 '루돌프들의 탐색'이 실패해도 개최는 유효하다.
+    db.commit()  # 모임 자체는 여기서 확정 (아래 '루돌프들의 탐색'이 실패해도 개최는 유효)
 
     try:
         notified, invited_ids = svc.fan_out(db, event, user)
@@ -126,7 +126,7 @@ def create_event(body: EventIn, user: User = Depends(current_user), db: Session 
 
 @router.post("/scout")
 def scout_events(user: User = Depends(current_user), db: Session = Depends(get_db)):
-    """내 루돌프가 열려 있는 모임을 둘러보고 관심사에 맞는 것을 최대 3개 알림으로 제안한다. 몇 번을 불러도 같은 모임은 한 번만 제안한다."""
+    """내 루돌프가 열려 있는 모임 중 관심사에 맞는 것을 최대 3개 알림으로 제안 (여러 번 불러도 같은 모임은 한 번만 제안)"""
     rudolph = get_rudolph(db, user)
     if not user.onboarded or rudolph.self_vec is None:
         raise HTTPException(status_code=400, detail="루돌프가 아직 주인님을 파악하지 못했습니다. 프로필과 브리핑을 먼저 완료해 주세요.")
@@ -147,7 +147,7 @@ def scout_events(user: User = Depends(current_user), db: Session = Depends(get_d
     ranked = [row for row in svc.rank_events(db, user, rudolph, fresh) if row[1] >= svc.MIN_SCORE][:6]
     candidates = [(svc.event_dict(event), score, hits) for event, score, hits in ranked]
     owner = owner_card(user, rudolph)
-    db.commit()  # LLM 호출 동안 트랜잭션을 열어 두지 않는다
+    db.commit()  # LLM 호출 동안 트랜잭션을 열어 두지 않음
 
     picks, engine = svc.pick_events(owner, candidates)
     created_ids: list[str] = []
@@ -159,7 +159,7 @@ def scout_events(user: User = Depends(current_user), db: Session = Depends(get_d
             db.rollback()
     db.commit()
 
-    # 응답: 새로 찾은 모임을 앞에, 그 뒤로 전에 제안했고 아직 열려 있는(참가 전) 모임.
+    # 응답: 새로 찾은 모임을 앞에, 그 뒤로 전에 제안했고 아직 열려 있는(참가 전) 모임
     earlier = [eid for eid in already if eid in events and eid not in mine and eid not in created_ids]
     earlier.sort(key=lambda eid: (events[eid].date, events[eid].time))
     out = svc.events_out(db, [events[eid] for eid in created_ids + earlier], user)
@@ -173,7 +173,7 @@ def get_event(event_id: str, user: User = Depends(current_user), db: Session = D
 
 @router.post("/{event_id}/join")
 def join_event(event_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    # 정원 경쟁을 막기 위해 모임 행을 잠그고 센다.
+    # 정원 경쟁 방지: 모임 행을 잠근 뒤 인원 집계
     event = db.execute(select(Event).where(Event.id == event_id).with_for_update()).scalar_one_or_none()
     if event is None:
         raise HTTPException(status_code=404, detail="모임을 찾을 수 없습니다.")

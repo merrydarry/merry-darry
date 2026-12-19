@@ -8,7 +8,7 @@ import Snow from '../components/Snow'
 import { Button, ErrorNote } from '../components/ui'
 
 /**
- * 메일 속 링크가 도착하는 곳.
+ * 메일 속 링크가 도착하는 곳
  *  - /open?token=…    : 매칭 메일의 ‘상대 사진 · 대화록 보러 가기’ (로그인 없이 바로 열람)
  *  - /decide?token=…  : 수락/거절을 반영하고 매칭 상세로 이동
  *  - /magic?token=…   : 로그인 링크

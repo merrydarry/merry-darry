@@ -1,4 +1,4 @@
-"""메일 발송. Gmail SMTP가 설정되어 있으면 실제로 보내고, 아니면 outbox에 미리보기로만 남긴다 (예외를 올리지 않는다)."""
+"""메일 발송 — Gmail SMTP가 설정되어 있으면 실제 발송, 아니면 outbox에 미리보기만 저장 (예외를 올리지 않음)"""
 from __future__ import annotations
 
 import logging
@@ -44,7 +44,7 @@ def _smtp_send(to_email: str, subject: str, html: str, text: str) -> None:
 
 
 def deliver(db: Session, user: User, subject: str, html: str, text: str, match_id: Optional[str] = None) -> Outbox:
-    """주인에게 메일 한 통. 데모 주민에게는 보내지 않는다(skipped)."""
+    """주인에게 메일 한 통 (데모 주민에게는 보내지 않음, skipped)"""
     status, error = "preview", None
     if user.is_demo:
         status = "skipped"
@@ -52,7 +52,7 @@ def deliver(db: Session, user: User, subject: str, html: str, text: str, match_i
         try:
             _smtp_send(user.email, subject, html, text)
             status = "sent"
-        except Exception as exc:  # 메일 실패가 매칭 자체를 막으면 안 된다
+        except Exception as exc:  # 메일 실패가 매칭 자체를 막지 않도록 처리
             log.warning("mail to %s failed: %s", user.id, exc)
             status, error = "failed", str(exc)[:500]
     row = Outbox(

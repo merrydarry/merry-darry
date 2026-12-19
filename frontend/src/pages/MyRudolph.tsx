@@ -15,7 +15,7 @@ import OnboardingModal from './Onboarding'
 
 const FALLBACK_SUGGESTIONS = ['지금까지 몇 명 탐색했어?', '이 서비스 어떻게 돌아가?', '예산을 5~10만원으로 바꿔줘', '코 색을 민트로 바꿔줘']
 
-/** 내 루돌프와 대화: 업무 현황·서비스 안내를 묻고, 말로 정보 수정을 시킨다 (수정은 승인 후 반영) */
+/** 내 루돌프와 대화: 업무 현황·서비스 안내 질문, 말로 정보 수정 요청 (수정은 승인 후 반영) */
 export default function MyRudolph() {
   const { me, setMe } = useAuth()
   const qc = useQueryClient()
@@ -24,7 +24,7 @@ export default function MyRudolph() {
   const [text, setText] = useState('')
   const [pendingText, setPendingText] = useState<string | null>(null)
   const [error, setError] = useState('')
-  /** 이 화면에서 새로 받은 답만 타자기 효과로 보여 준다 */
+  /** 이 화면에서 새로 받은 답만 타자기 효과로 표시 */
   const [typingId, setTypingId] = useState<string | null>(null)
   const scroller = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -325,7 +325,7 @@ function UserBubble({ text }: { text: string }) {
   )
 }
 
-/** 수정 제안서: 주인님이 승인해야만 반영된다 (Human-in-the-loop) */
+/** 수정 제안서: 주인님이 승인해야만 반영 (Human-in-the-loop) */
 function ProposalCard({ proposal: p, busy, onResolve }: { proposal: Proposal; busy: boolean; onResolve: (decision: 'approve' | 'reject') => void }) {
   const pending = p.status === 'pending'
   return (

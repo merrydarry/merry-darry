@@ -7,9 +7,9 @@ type Props = {
   size?: number
   /** bust: 상반신 초상 · walker: 마을을 걸어다니는 전신 */
   variant?: 'bust' | 'walker'
-  /** walker 전용: 걷는 중이면 다리가 움직인다 */
+  /** walker 전용: 걷는 중이면 다리 움직임 */
   walking?: boolean
-  /** 말하는 중이면 입이 벌어진다 */
+  /** 말하는 중이면 입 벌림 */
   talking?: boolean
   glow?: boolean
   className?: string
@@ -67,7 +67,7 @@ export default function Rudolph({
           <rect x="102" y="194" width="15" height="34" rx="7" fill={fur.base} />
           <rect x="102" y="218" width="15" height="12" rx="5" fill={INK} />
         </g>
-        {/* 머리 (상반신 좌표계를 축소해서 얹는다) */}
+        {/* 머리 (상반신 좌표계를 축소해서 배치) */}
         <g transform="translate(12 -10) scale(0.88)">
           <Neckwear s={s} uid={uid} y={-2} />
           {head}

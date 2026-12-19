@@ -51,7 +51,7 @@ def get_meeting(meeting_id: str, user: User = Depends(current_user), db: Session
 
 @router.post("/{meeting_id}/step")
 def step_meeting(meeting_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    """미팅을 한 스텝 진행한다 (발언 1개 → … → 양쪽 평가 → 약속 초안·매칭). 참석자 누구나 호출할 수 있다."""
+    """미팅 한 스텝 진행 (발언 1개 → … → 양쪽 평가 → 약속 초안·매칭), 참석자 누구나 호출 가능"""
     meeting = _my_meeting(db, meeting_id, user)
     if meeting.status in ("running", "judging", "planning"):
         matching.step(db, meeting_id)

@@ -15,8 +15,8 @@ log = logging.getLogger("merrydarry.db")
 
 _engine_kwargs: dict = {"pool_pre_ping": True, "future": True}
 if settings.on_vercel:
-    # 서버리스: 인스턴스마다 풀을 들고 있지 않는다 (Neon pooler가 풀링 담당).
-    # PgBouncer(트랜잭션 풀링) 뒤에서는 서버 측 prepared statement가 깨질 수 있어 끈다.
+    # 서버리스: 인스턴스마다 풀을 두지 않음 (Neon pooler가 풀링 담당)
+    # PgBouncer(트랜잭션 풀링) 뒤에서는 서버 측 prepared statement가 깨질 수 있어 비활성화
     _engine_kwargs = {"poolclass": NullPool, "future": True, "connect_args": {"prepare_threshold": None}}
 
 engine = create_engine(settings.database_url, **_engine_kwargs)
@@ -26,7 +26,8 @@ _init_lock = threading.Lock()
 _initialised = False
 
 
-# create_all은 이미 있는 테이블에 컬럼을 추가하지 않는다. 테이블이 생긴 뒤에 늘어난 컬럼은 여기에 적는다.
+# - create_all은 기존 테이블에 컬럼을 추가하지 않음
+# - 테이블 생성 뒤에 늘어난 컬럼은 여기에 기재
 _ADDED_COLUMNS: dict[tuple[str, str], str] = {
     ("matches", "a_decided_at"): "TIMESTAMPTZ",
     ("matches", "b_decided_at"): "TIMESTAMPTZ",
@@ -52,7 +53,7 @@ def _add_missing_columns(conn) -> None:
 
 
 def ensure_db() -> None:
-    """프로세스당 한 번: pgvector 확장, 테이블, HNSW 인덱스, 임베더 일치 확인, 데모 주민·모임 시드."""
+    """프로세스당 한 번: pgvector 확장, 테이블, HNSW 인덱스, 임베더 일치 확인, 데모 주민·모임 시드"""
     global _initialised
     if _initialised:
         return
@@ -60,7 +61,7 @@ def ensure_db() -> None:
         if _initialised:
             return
         with engine.begin() as conn:
-            # 콜드 스타트가 동시에 일어나도 DDL이 겹치지 않게 한다.
+            # 동시 콜드 스타트에도 DDL이 겹치지 않도록 잠금
             conn.execute(text("SELECT pg_advisory_xact_lock(72190425)"))
             conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
             Base.metadata.create_all(conn)

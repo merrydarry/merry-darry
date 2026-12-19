@@ -1,8 +1,10 @@
-"""내 루돌프와 대화: 업무 현황·서비스 안내에 답하고, 내 정보 수정은 '제안'만 올린다 (HITL).
+"""내 루돌프와 대화: 업무 현황·서비스 안내 응답, 내 정보 수정은 '제안'만 등록 (HITL)
 
-- 루돌프(Claude 또는 대본 엔진)는 절대 직접 수정하지 않는다. 수정 요청이 오면 검증을 거친 '수정 제안'(pending)을 만들고,
-  주인이 승인했을 때만 PUT /me와 같은 경로(services.account.apply_patch)로 반영한다.
-- Claude 경로는 도구 `propose_profile_update` 하나를 쥐여 준 단일 호출. 실패하면 그 호출만 대본(규칙 기반) 엔진으로 대체한다.
+- 루돌프(Claude 또는 대본 엔진)는 직접 수정하지 않음
+- 수정 요청이 오면 검증을 거친 '수정 제안'(pending) 생성
+- 주인이 승인했을 때만 PUT /me와 같은 경로(services.account.apply_patch)로 반영
+- Claude 경로: 도구 `propose_profile_update` 하나를 쥐여 준 단일 호출
+- 실패 시 그 호출만 대본(규칙 기반) 엔진으로 대체
 """
 from __future__ import annotations
 
@@ -68,7 +70,7 @@ FIELDS: dict[str, dict[str, Any]] = {
     "acc": {"label": "액세서리", "kind": "enum", "where": "style"},
 }
 
-# 값 → (화면에 보이는 한국어 이름, 알아듣는 별칭들). 이름은 프런트 옵션 라벨과 같게 맞춘다.
+# 값 → (화면에 보이는 한국어 이름, 알아듣는 별칭들), 이름은 프런트 옵션 라벨과 동일하게 유지
 ENUMS: dict[str, dict[str, tuple[str, tuple[str, ...]]]] = {
     "gender": {
         "male": ("남성", ("남성", "남자")),
@@ -139,7 +141,7 @@ def _squash(text: str) -> str:
 
 
 def parse_enum(key: str, raw: Any) -> Optional[str]:
-    """'민트색', '산타 모자', 'mint' → enum 값. 못 알아들으면 None."""
+    """'민트색', '산타 모자', 'mint' → enum 값 (못 알아들으면 None)"""
     options = ENUMS[key]
     text = str(raw or "").strip().strip("\"'“”‘’").strip()
     if not text:
@@ -157,7 +159,7 @@ def parse_enum(key: str, raw: Any) -> Optional[str]:
                 hits.append((len(_squash(alias)), value))
     if not hits:
         return None
-    hits.sort(key=lambda h: -h[0])  # 가장 긴 별칭이 이긴다 ('나비넥타이' > '넥타이')
+    hits.sort(key=lambda h: -h[0])  # 가장 긴 별칭 우선 ('나비넥타이' > '넥타이')
     return hits[0][1]
 
 
@@ -165,7 +167,7 @@ _TIME_WORD = {"낮": "낮", "점심": "낮", "오전": "낮", "오후": "낮", "
 
 
 def parse_slots(raw: Any) -> list[str]:
-    """'24일 저녁이랑 크리스마스 낮', ['12/24 저녁'] → 허용된 일정 표기만, 달력 순서로."""
+    """'24일 저녁이랑 크리스마스 낮', ['12/24 저녁'] → 허용된 일정 표기만, 달력 순서로"""
     text = ", ".join(str(x) for x in raw) if isinstance(raw, (list, tuple)) else str(raw or "")
     text = re.sub(r"크리스마스\s*이브|이브", " 24일 ", text)
     text = re.sub(r"크리스마스\s*당일|성탄절|크리스마스", " 25일 ", text)
@@ -193,7 +195,7 @@ def split_list(raw: Any) -> list[str]:
 
 
 def normalise(key: str, raw: Any) -> Any:
-    """제안 값 검증. 반영해도 되는 값으로 정리해서 돌려주고, 안 되면 None."""
+    """제안 값 검증 — 반영해도 되는 값으로 정리해서 반환, 안 되면 None"""
     spec = FIELDS.get(key)
     if spec is None:
         return None
@@ -345,7 +347,7 @@ def build_ctx(db: Session, user: User, rudolph: Rudolph, with_partners: bool = T
 
 
 def build_changes(ctx: Ctx, raw_changes: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[str], list[str]]:
-    """[{field, value}] → (검증을 통과한 변경, 처리 못 한 항목 이름, 이미 같은 값인 항목 이름)."""
+    """[{field, value}] → (검증을 통과한 변경, 처리 못 한 항목 이름, 이미 같은 값인 항목 이름)"""
     changes: dict[str, dict[str, Any]] = {}
     invalid: list[str] = []
     same: list[str] = []
@@ -373,7 +375,7 @@ def changes_summary(changes: list[dict[str, Any]]) -> str:
 
 
 def to_patch(changes: list[dict[str, Any]]) -> MePatch:
-    """승인된 제안을 PUT /me와 같은 모양(MePatch)으로. 반영 직전에 값을 한 번 더 검증한다."""
+    """승인된 제안을 PUT /me와 같은 모양(MePatch)으로 변환 (반영 직전에 값 재검증)"""
     top: dict[str, Any] = {}
     profile: dict[str, Any] = {}
     style: dict[str, Any] = {}
@@ -547,7 +549,7 @@ _CAPABILITIES = (
     "수정은 제가 수정안을 먼저 올리고, 승인하셔야 반영됩니다."
 )
 
-# (정규식, 필드) — 한 문장에서 가장 먼저 나온 것을 고르고, 같은 자리면 긴 쪽이 이긴다.
+# (정규식, 필드) — 한 문장에서 가장 먼저 나온 것 선택, 같은 자리면 긴 쪽 우선
 _ALIASES: list[tuple[str, str]] = [
     (r"만나고\s*싶은\s*성별|상대\s*성별|원하는\s*성별|찾는\s*성별|선호\s*성별", "seeking"),
     (r"(?:루돌프|비서)\s*(?:이름|호칭)|(?:네|너|니|너의)\s*이름", "rudolph_name"),
@@ -611,7 +613,7 @@ def _find_alias(segment: str) -> Optional[tuple[int, int, str]]:
 def _parse_segment(
     ctx: Ctx, segment: str, working: dict[str, list[str]]
 ) -> tuple[Optional[dict[str, Any]], Optional[str], Optional[str]]:
-    """한 문장 → ({field, value} | None, 못 알아들었지만 짚인 필드 | None, 대신 건넬 안내 문구 | None)."""
+    """한 문장 → ({field, value} | None, 못 알아들었지만 짚인 필드 | None, 대신 건넬 안내 문구 | None)"""
     found = _find_alias(segment)
     if found is None:
         for pattern, key, value in _WEARABLES:
@@ -664,8 +666,8 @@ def _parse_segment(
 
 
 def _mock_edit(ctx: Ctx, text: str) -> tuple[list[dict[str, Any]], list[str], list[str]]:
-    # "취미에 클라이밍 추가하고 모자는 산타 모자로 바꿔줘"처럼 동사 연결어미(~하고) 뒤에서도 끊는다.
-    # 명사를 잇는 "영화하고 러닝"은 끊지 않도록 편집 동사 뒤의 "고"만 본다.
+    # "취미에 클라이밍 추가하고 모자는 산타 모자로 바꿔줘"처럼 동사 연결어미(~하고) 뒤에서도 분리
+    # 명사를 잇는 "영화하고 러닝"은 끊지 않도록 편집 동사 뒤의 "고"만 인식
     segments = re.split(
         r"\s*(?:그리고|;|\n|(?<=줘)[.,!~]*\s+|(?<=하고)[,]\s*"
         r"|(?<=바꾸고)\s+|(?<=고치고)\s+|(?<=추가하고)\s+|(?<=변경하고)\s+|(?<=수정하고)\s+|(?<=삭제하고)\s+"
@@ -745,7 +747,7 @@ def mock_intent(ctx: Ctx, text: str) -> dict[str, Any]:
 
 
 def _enum_hint(key: str) -> str:
-    """선택형 항목에 쓸 수 있는 값(한국어 이름) 목록. 자유 입력 항목이면 빈 문자열."""
+    """선택형 항목에 쓸 수 있는 값(한국어 이름) 목록 (자유 입력 항목이면 빈 문자열)"""
     if key == "availability":
         return ", ".join(SLOTS)
     if FIELDS[key]["kind"] != "enum":
@@ -874,7 +876,7 @@ _PROPOSAL_STATUS = {"pending": "승인 대기", "approved": "승인되어 반영
 
 
 def history_messages(history: list[dict[str, Any]], content: str) -> list[dict[str, Any]]:
-    """최근 대화를 평문 user/assistant 턴으로. 첫 턴은 user, 같은 역할이 이어지면 합친다."""
+    """최근 대화를 평문 user/assistant 턴으로 변환 (첫 턴은 user, 같은 역할이 이어지면 병합)"""
     turns: list[dict[str, str]] = []
     for item in history[-HISTORY_TURNS:]:
         text = item["content"]
@@ -898,9 +900,10 @@ _ASK_APPROVAL = "다음과 같이 수정할까요? 승인하시면 바로 반영
 
 
 def _owner_facing(text: str) -> str:
-    """도구 호출과 함께 온 글이 주인에게 보여 줄 만한 한국어 문장이면 그대로, 아니면 빈 문자열.
+    """도구 호출과 함께 온 글이 주인에게 보여 줄 만한 한국어 문장이면 그대로, 아니면 빈 문자열
 
-    모델이 가끔 승인 요청 문장 대신 판단 과정을 (주로 영어로) 적어 보낸다. 그런 글은 화면에 내보내지 않는다.
+    - 모델이 가끔 승인 요청 문장 대신 판단 과정을 (주로 영어로) 적어 보냄
+    - 그런 글은 화면에 내보내지 않음
     """
     text = (text or "").strip()
     hangul = sum(1 for ch in text if "가" <= ch <= "힣")
@@ -911,9 +914,10 @@ def _owner_facing(text: str) -> str:
 
 
 def reply(ctx: Ctx, history: list[dict[str, Any]], content: str) -> dict[str, Any]:
-    """루돌프의 답 한 번. → {'content', 'changes'(검증 통과분), 'summary', 'engine'}
+    """루돌프의 답 한 번 → {'content', 'changes'(검증 통과분), 'summary', 'engine'}
 
-    DB를 건드리지 않는다. 제안 저장과 기존 제안 만료는 호출부(라우터)가 한다.
+    - DB를 건드리지 않음
+    - 제안 저장과 기존 제안 만료는 호출부(라우터) 담당
     """
     if llm.enabled():
         try:

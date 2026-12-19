@@ -144,15 +144,15 @@ body {
   background: var(--color-nose);
   color: #fff;
 }
-/* 버튼 글꼴은 Tailwind preflight(base 레이어)가 이미 inherit로 맞춘다.
-   여기서 레이어 밖에 font: inherit 를 다시 쓰면 버튼에 직접 준 글자 크기·굵기 유틸리티를 덮어쓴다. */
+/* - 버튼 글꼴은 Tailwind preflight(base 레이어)가 이미 inherit로 맞춤
+   - 여기서 레이어 밖에 font: inherit 를 다시 쓰면 버튼에 직접 준 글자 크기·굵기 유틸리티를 덮어씀 */
 button {
   cursor: pointer;
 }
 button:disabled {
   cursor: not-allowed;
 }
-/* 입력창은 레이어 밖에 두어 부모 글자 크기를 그대로 따른다 (모바일에서 16px 미만이면 iOS가 화면을 확대한다) */
+/* 입력창은 레이어 밖에 두어 부모 글자 크기를 그대로 상속 (모바일에서 16px 미만이면 iOS가 화면 확대) */
 input,
 textarea,
 select {

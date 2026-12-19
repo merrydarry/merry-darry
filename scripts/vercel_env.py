@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""`.env`의 값을 Vercel 프로젝트 환경 변수로 올린다.
+"""`.env`의 값을 Vercel 프로젝트 환경 변수로 등록
 
-- 값은 화면에 출력하지 않고, 표준 입력으로만 Vercel CLI에 넘긴다.
-- DATABASE_URL(로컬 주소)과 APP_URL은 올리지 않는다. DB는 Vercel의 Neon 연동이 넣어 주고,
-  APP_URL은 서버가 프로덕션 도메인으로 알아서 잡는다.
-- 먼저 `npx vercel login`으로 로그인되어 있어야 한다.
+- 값은 화면에 출력하지 않고, 표준 입력으로만 Vercel CLI에 전달
+- DATABASE_URL(로컬 주소)과 APP_URL은 올리지 않음
+  - DB: Vercel의 Neon 연동이 주입
+  - APP_URL: 서버가 프로덕션 도메인으로 자동 설정
+- 사전 조건: `npx vercel login`으로 로그인
 
 사용: python3 scripts/vercel_env.py
 """

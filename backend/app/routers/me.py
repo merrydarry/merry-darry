@@ -41,7 +41,7 @@ def update_me(body: MePatch, user: User = Depends(current_user), db: Session = D
 
 
 def _sniff_image(data: bytes) -> Optional[str]:
-    """확장자·Content-Type은 믿지 않고 매직 바이트로만 판별한다."""
+    """확장자·Content-Type은 믿지 않고 매직 바이트로만 판별"""
     if data[:3] == b"\xff\xd8\xff":
         return "image/jpeg"
     if data[:8] == b"\x89PNG\r\n\x1a\n":
@@ -53,7 +53,7 @@ def _sniff_image(data: bytes) -> Optional[str]:
 
 @router.post("/me/photo")
 def upload_photo(file: UploadFile = File(...), user: User = Depends(current_user), db: Session = Depends(get_db)):
-    """프로필 사진 등록/교체. 사진은 매칭이 성사된 상대에게만, 매칭 화면에서만 공개된다."""
+    """프로필 사진 등록/교체 (사진은 매칭이 성사된 상대에게만, 매칭 화면에서만 공개)"""
     data = file.file.read(MAX_PHOTO_BYTES + 1)
     if len(data) > MAX_PHOTO_BYTES:
         raise HTTPException(status_code=413, detail="사진은 3MB 이하만 올릴 수 있습니다.")
@@ -129,7 +129,7 @@ def delete_document(doc_id: str, user: User = Depends(current_user), db: Session
     doc = db.get(Document, doc_id)
     if doc is None or doc.user_id != user.id:
         raise HTTPException(status_code=404, detail="문서를 찾을 수 없습니다.")
-    db.delete(doc)  # memory_chunks는 FK ON DELETE CASCADE로 함께 지워진다
+    db.delete(doc)  # memory_chunks는 FK ON DELETE CASCADE로 함께 삭제
     _mark_briefing_stale(db, user)
     db.commit()
     return me_out(db, user)
@@ -139,9 +139,10 @@ def delete_document(doc_id: str, user: User = Depends(current_user), db: Session
 
 
 def _mark_briefing_stale(db: Session, user: User) -> None:
-    """올린 자료가 바뀌면 그 자료를 보고 쓴 브리핑은 더는 믿지 않는다 (지운 자료의 내용이 남지 않게).
+    """올린 자료가 바뀌면 그 자료로 쓴 브리핑을 무효 처리 (지운 자료의 내용이 남지 않게)
 
-    basis를 비워 두면 화면이 브리핑을 새로 받아 오고, 그 전까지 미팅에서는 프로필만 쓴다.
+    - basis를 비우면 화면이 브리핑을 새로 요청
+    - 그 전까지 미팅에서는 프로필만 사용
     """
     rudolph = get_rudolph(db, user)
     if rudolph.briefing:
@@ -158,7 +159,7 @@ def make_briefing(user: User = Depends(current_user), db: Session = Depends(get_
         memory.rebuild_profile_memory(db, user)
     doc_chunks = memory.top_chunks(db, user.id, limit=8)
     owner = owner_card(user, rudolph)
-    db.commit()  # LLM 호출 동안 트랜잭션을 열어 두지 않는다
+    db.commit()  # LLM 호출 동안 트랜잭션을 열어 두지 않음
 
     briefing, _engine = agent.write_briefing(owner, doc_chunks)
     rudolph.briefing = briefing

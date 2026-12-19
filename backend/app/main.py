@@ -1,4 +1,4 @@
-"""메리대리 API (FastAPI). 로컬: `uvicorn backend.app.main:app --reload --port 8000` · Vercel: `api/index.py`."""
+"""메리대리 API (FastAPI) — 로컬: `uvicorn backend.app.main:app --reload --port 8000` · Vercel: `api/index.py`"""
 from __future__ import annotations
 
 import logging
@@ -24,7 +24,8 @@ log = logging.getLogger("merrydarry")
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    # 로컬에서는 부팅할 때 DB를 준비해 둔다. 실패해도 서버는 뜨고, 첫 요청에서 다시 시도한다.
+    # - 로컬: 부팅 시 DB 준비
+    # - 실패해도 서버는 기동, 첫 요청에서 재시도
     try:
         ensure_db()
     except Exception as exc:  # noqa: BLE001

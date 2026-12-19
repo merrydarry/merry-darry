@@ -132,7 +132,8 @@ class Match(Base):
     b_user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), index=True)
     a_decision: Mapped[str] = mapped_column(String(10), default="pending")
     b_decision: Mapped[str] = mapped_column(String(10), default="pending")
-    # 각자 결재한 시각. 데모 주민은 실제 주인이 수락한 시각을 기준으로 조금 뒤에 답한다.
+    # - 각자 결재한 시각
+    # - 데모 주민은 실제 주인의 수락 시각 기준으로 조금 뒤에 응답
     a_decided_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     b_decided_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     status: Mapped[str] = mapped_column(String(10), default="pending")  # pending | connected | declined
@@ -172,7 +173,7 @@ class Outbox(Base):
 
 
 class Photo(Base):
-    """주인의 프로필 사진. URL의 key가 곧 접근 권한이라, 저장할 때마다 key를 새로 뽑는다."""
+    """주인의 프로필 사진 (URL의 key가 곧 접근 권한 → 저장할 때마다 key 재발급)"""
 
     __tablename__ = "photos"
 

@@ -1,4 +1,4 @@
-"""ORM → 프론트엔드 계약(JSON) 변환."""
+"""ORM → 프론트엔드 계약(JSON) 변환"""
 from __future__ import annotations
 
 from datetime import datetime, timezone
@@ -32,7 +32,7 @@ def get_rudolph(db: Session, user: User) -> Rudolph:
 
 
 def _briefing_trusted(user: User, rudolph: Rudolph) -> bool:
-    """이 브리핑을 주인에 대한 사실로 보여 줘도 되는가 (cards.Owner.trusted_briefing과 같은 기준)."""
+    """이 브리핑을 주인에 대한 사실로 보여 줘도 되는지 여부 (cards.Owner.trusted_briefing과 같은 기준)"""
     return bool(rudolph.briefing) and (
         bool(user.is_demo)
         or briefing_is_current(rudolph.briefing, user.nickname, user.gender, normalise_profile(user.profile))
@@ -48,7 +48,7 @@ def clean_briefing(user: User, rudolph: Rudolph) -> Optional[dict[str, Any]]:
         "selling_points": [str(x) for x in briefing.get("selling_points") or []],
         "cautions": [str(x) for x in briefing.get("cautions") or []],
         "pitch": str(briefing.get("pitch", "")),
-        # 예전 형식이거나 그 뒤 프로필·자료가 바뀐 브리핑. 화면은 내용을 숨기고 새로 받아 온다.
+        # 예전 형식이거나 그 뒤 프로필·자료가 바뀐 브리핑 → 화면은 내용을 숨기고 새로 요청
         "stale": not _briefing_trusted(user, rudolph),
     }
 
@@ -58,7 +58,7 @@ def photo_path(key: Optional[str]) -> Optional[str]:
 
 
 def photo_urls(db: Session, user_ids: Iterable[str]) -> dict[str, str]:
-    """user_id → '/api/photos/<key>'. 사진이 없는 사람은 결과에 없다."""
+    """user_id → '/api/photos/<key>' (사진이 없는 사람은 결과에서 제외)"""
     ids = list({uid for uid in user_ids})
     if not ids:
         return {}
@@ -134,7 +134,7 @@ def load_pairs(db: Session, user_ids: Iterable[str]) -> dict[str, tuple[User, Ru
 
 
 def busy_user_ids(db: Session, user_ids: Optional[Iterable[str]] = None) -> set[str]:
-    """진행 중인 미팅에 들어가 있는 사용자."""
+    """진행 중인 미팅에 들어가 있는 사용자"""
     stmt = select(Meeting.a_user_id, Meeting.b_user_id).where(Meeting.status.in_(ACTIVE_STATUSES))
     if user_ids is not None:
         ids = list(user_ids)
@@ -246,10 +246,10 @@ def match_out(
         "score": int(meeting.score or 0) if meeting else 0,
         "plan": meeting.plan if meeting else None,
         "headline": str((my_verdict or {}).get("headline", "")),
-        # 연락처는 양쪽 주인이 모두 수락해 connected가 된 뒤에만 내보낸다.
+        # 연락처는 양쪽 주인이 모두 수락해 connected가 된 뒤에만 노출
         "partner_contact": (partner_user.contact or "연락처 미등록") if connected else None,
         "my_contact": me_user.contact or "",
-        # 사진은 매칭 화면에서만, 매칭이 살아 있는 동안(pending·connected)만 당사자에게 공개한다.
+        # 사진은 매칭 화면에서만, 매칭이 살아 있는 동안(pending·connected)만 당사자에게 공개
         "partner_photo_url": None if match.status == "declined" else photos.get(partner_id),
         "my_photo_url": photos.get(me.id),
         "partner_gender": partner_user.gender if partner_user.gender in ("male", "female", "other") else "other",
@@ -263,7 +263,7 @@ def match_detail_out(db: Session, match: Match, me: User) -> dict[str, Any]:
     pairs = load_pairs(db, [match.a_user_id, match.b_user_id])
     out = match_out(db, match, me, meeting=meeting, pairs=pairs)
     out["meeting"] = meeting_out(db, meeting, me.id, with_messages=True, pairs=pairs, match_id=match.id)
-    # 주인끼리의 대화는 연락처와 함께, 양쪽이 수락한 뒤에만 내보낸다.
+    # 주인끼리의 대화는 연락처와 함께, 양쪽이 수락한 뒤에만 노출
     out["chat"] = chat_list(db, match.id) if match.status == "connected" else []
     mail = db.execute(
         select(Outbox)

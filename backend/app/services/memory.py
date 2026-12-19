@@ -1,4 +1,4 @@
-"""루돌프의 기억(RAG): 프로필·업로드 문서를 청크로 쪼개 pgvector에 저장하고, 주인별로만 검색한다."""
+"""루돌프의 기억(RAG): 프로필·업로드 문서를 청크로 쪼개 pgvector에 저장, 주인별로만 검색"""
 from __future__ import annotations
 
 import logging
@@ -28,7 +28,7 @@ def _join(items: list[str]) -> str:
 
 
 def profile_chunks(user: User) -> list[str]:
-    """의미 단위(필드 묶음)마다 한 청크. 검색 결과가 그대로 읽히도록 문장으로 쓴다."""
+    """의미 단위(필드 묶음)마다 한 청크 (검색 결과가 그대로 읽히도록 문장으로 작성)"""
     p = normalise_profile(user.profile)
     name = user.nickname
     chunks: list[str] = []
@@ -97,7 +97,7 @@ def chunk_text(text: str, size: int = CHUNK_SIZE, overlap: int = CHUNK_OVERLAP) 
     while start < len(text):
         end = min(start + size, len(text))
         if end < len(text):
-            # 창의 뒤쪽 30% 안에서 문장/문단 경계를 찾아 거기서 자른다.
+            # 창의 뒤쪽 30% 안에서 문장/문단 경계를 찾아 그 지점에서 절단
             window = text[start:end]
             cut = -1
             for m in _BOUNDARY.finditer(window):
@@ -146,7 +146,7 @@ def retrieve(db: Session, user_id: str, query: str, k: int = 4) -> list[dict[str
 
 
 def top_chunks(db: Session, user_id: str, limit: int = 8) -> list[dict[str, str]]:
-    """브리핑 작성용: 문서 청크 위주로 앞에서부터."""
+    """브리핑 작성용: 문서 청크 위주로 앞에서부터"""
     rows = db.execute(
         select(MemoryChunk.label, MemoryChunk.content)
         .where(MemoryChunk.user_id == user_id, MemoryChunk.source == "doc")
@@ -226,7 +226,7 @@ def sync_embedder(db: Session) -> None:
     for user, rudolph in pairs:
         if rudolph.self_vec is not None or user.onboarded:
             compute_vectors(user, rudolph)
-    # 커뮤니티 모임 글도 같은 공간에 있어야 주인 벡터와 비교할 수 있다.
+    # 커뮤니티 모임 글도 같은 공간에 있어야 주인 벡터와 비교 가능
     from .events import event_text  # 순환 import 방지
 
     events = db.execute(select(Event)).scalars().all()

@@ -1,4 +1,4 @@
-"""Vercel Python 함수 진입점. `/api/*` 요청이 이 ASGI 앱으로 들어온다."""
+"""Vercel Python 함수 진입점 — `/api/*` 요청을 받는 ASGI 앱"""
 import sys
 from pathlib import Path
 

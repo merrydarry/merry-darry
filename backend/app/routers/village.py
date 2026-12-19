@@ -28,7 +28,7 @@ def _optional_user_id(authorization: Optional[str]) -> Optional[str]:
 
 @router.get("/village")
 def village(authorization: Optional[str] = Header(default=None), db: Session = Depends(get_db)):
-    """마을 주민(온보딩을 마친 루돌프들). 로그인 없이도 볼 수 있고, 로그인했으면 내 루돌프에 is_me가 붙는다."""
+    """마을 주민(온보딩을 마친 루돌프들) — 로그인 없이 조회 가능, 로그인 시 내 루돌프에 is_me 표시"""
     me_id = _optional_user_id(authorization)
     rows = db.execute(
         select(User, Rudolph)
@@ -50,13 +50,13 @@ def village(authorization: Optional[str] = Header(default=None), db: Session = D
 
 @router.post("/scout")
 def scout(user: User = Depends(current_user), db: Session = Depends(get_db)):
-    """내 루돌프를 출근시킨다: pgvector로 후보를 찾고 1순위와 미팅을 연다."""
+    """내 루돌프 출근: pgvector로 후보를 찾고 1순위와 미팅 개설"""
     if not user.onboarded:
         raise HTTPException(status_code=400, detail="루돌프가 아직 주인님을 파악하지 못했습니다. 프로필과 브리핑을 먼저 완료해 주세요.")
     running = matching.active_meeting_for(db, user.id)
     if running is not None:
         return {"meeting": meeting_out(db, running, user.id), "candidates": []}
-    # 성사되면 상대에게 사진이 공개되므로, 새 미팅은 사진을 등록한 주인만 내보낸다.
+    # 성사 시 상대에게 사진이 공개되므로, 새 미팅은 사진을 등록한 주인만 가능
     if not user.is_demo and db.get(Photo, user.id) is None:
         raise HTTPException(status_code=400, detail="프로필 사진을 먼저 등록해 주세요.")
 

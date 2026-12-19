@@ -1,8 +1,8 @@
-"""루돌프 비서 에이전트.
+"""루돌프 비서 에이전트
 
-각 루돌프는 자기 주인의 프로필·브리핑·기억만 담긴 독립된 컨텍스트로 Claude를 호출한다.
-(상대 주인에 대해서는 미팅에서 상대 비서가 말해 준 것만 안다.)
-Claude 호출이 실패하면 그 호출만 대본(mock) 엔진으로 대체하고, 어떤 엔진이 썼는지 함께 돌려준다.
+- 각 루돌프는 자기 주인의 프로필·브리핑·기억만 담긴 독립 컨텍스트로 Claude 호출
+- 상대 주인에 대해서는 미팅에서 상대 비서가 말해 준 것만 인지
+- Claude 호출 실패 시 그 호출만 대본(mock) 엔진으로 대체, 사용한 엔진을 함께 반환
 """
 from __future__ import annotations
 
@@ -61,12 +61,12 @@ _ASKABLE = [
 
 
 def _missing_fields(owner: Owner) -> list[str]:
-    """주인이 아직 알려 주지 않은 항목의 이름. 비서가 이 항목을 추측으로 메우지 않게 프롬프트에 그대로 알려 준다."""
+    """주인이 아직 알려 주지 않은 항목의 이름 (비서가 추측으로 메우지 않도록 프롬프트에 그대로 전달)"""
     return [label for label, key in _ASKABLE if not owner.profile.get(key)]
 
 
 def _briefing_block(owner: Owner) -> str:
-    # 근거 대조를 거쳤고 지금 프로필을 보고 쓴 브리핑만 넣는다 (예전 브리핑에는 지어낸 내용이 남아 있을 수 있다).
+    # 근거 대조를 거쳤고 현재 프로필로 쓴 브리핑만 포함 (예전 브리핑에는 지어낸 내용이 남아 있을 수 있음)
     b = owner.trusted_briefing
     if not b:
         return ""
@@ -176,7 +176,7 @@ def build_turn_messages(
     )
     last = messages[-1]
     if last["role"] != "user":
-        # (이론상 발생하지 않지만) 마지막이 내 대사면 진행 메모만 담은 user 턴을 덧붙인다.
+        # (이론상 발생하지 않지만) 마지막이 내 대사면 진행 메모만 담은 user 턴 추가
         messages.append({"role": "user", "content": [{"type": "text", "text": note}]})
     else:
         last["content"] = [{"type": "text", "text": str(last["content"])}, {"type": "text", "text": note}]
@@ -271,7 +271,7 @@ def _clean_verdict(data: dict[str, Any]) -> dict[str, Any]:
 
 
 def judge(me: Owner, other: Owner, transcript: list[dict[str, str]], similarity: float) -> tuple[dict[str, Any], Engine]:
-    """미팅을 마친 비서가 자기 주인 관점에서 내리는 판단."""
+    """미팅을 마친 비서가 자기 주인 관점에서 내리는 판단"""
     if llm.enabled():
         prompt = (
             "미팅이 끝났습니다. 아래는 방금 나눈 대화 전문입니다.\n\n"
@@ -393,22 +393,22 @@ _NORM_DROP = re.compile(r"[\s\"'“”‘’`·,.\-–—:;()\[\]<>~!?/]+")
 
 
 def _norm(text: Any) -> str:
-    """근거 대조용: 공백·문장부호를 빼고 소문자로."""
+    """근거 대조용: 공백·문장부호를 빼고 소문자로"""
     return _NORM_DROP.sub("", str(text)).lower()
 
 
 def _source_corpus(owner: Owner, doc_chunks: list[dict[str, str]]) -> str:
-    """주인이 직접 입력한 내용 전부 (프로필 + 올린 자료 발췌)."""
+    """주인이 직접 입력한 내용 전부 (프로필 + 올린 자료 발췌)"""
     return _norm(_profile_block(owner) + "\n" + "\n".join(str(c.get("content", "")) for c in doc_chunks))
 
 
 def _numbers_grounded(text: str, corpus: str) -> bool:
-    """문장에 나온 숫자(나이, 기간, 횟수 등)는 모두 원문에 있어야 한다."""
+    """문장에 나온 숫자(나이, 기간, 횟수 등)가 모두 원문에 있는지 확인"""
     return all(number in corpus for number in re.findall(r"\d+", text))
 
 
 def _grounded_points(items: Any, corpus: str, limit: int) -> list[str]:
-    """근거 구절이 주인의 원문에 실제로 있는 항목만 남긴다. 없는 근거를 댄 항목은 버린다."""
+    """근거 구절이 주인의 원문에 실제로 있는 항목만 유지 (없는 근거를 댄 항목은 폐기)"""
     kept: list[str] = []
     for item in items if isinstance(items, list) else []:
         if not isinstance(item, dict):
@@ -429,7 +429,8 @@ def _clean_briefing(data: dict[str, Any], fallback: dict[str, Any], corpus: str)
 
     return {
         "one_liner": grounded_text("one_liner", 80),
-        # 근거가 확인된 항목이 하나도 없으면, 프로필 필드를 그대로 옮긴 문장(fallback)을 쓴다. 그것도 없으면 빈 목록이다.
+        # - 근거가 확인된 항목이 없으면 프로필 필드를 그대로 옮긴 문장(fallback) 사용
+        # - 그것도 없으면 빈 목록
         "selling_points": _grounded_points(data.get("selling_points"), corpus, 3) or fallback["selling_points"],
         "cautions": _grounded_points(data.get("cautions"), corpus, 2) or fallback["cautions"],
         "pitch": grounded_text("pitch", 400),
@@ -437,12 +438,12 @@ def _clean_briefing(data: dict[str, Any], fallback: dict[str, Any], corpus: str)
 
 
 def _stamp(briefing: dict[str, Any], owner: Owner) -> dict[str, Any]:
-    """형식 버전과, 어떤 프로필을 보고 썼는지를 함께 적는다 (cards.Owner.trusted_briefing이 확인)."""
+    """형식 버전과 근거 프로필 지문을 함께 기록 (cards.Owner.trusted_briefing이 확인)"""
     return {**briefing, "v": BRIEFING_VERSION, "basis": profile_basis(owner.nickname, owner.gender, owner.profile)}
 
 
 def write_briefing(owner: Owner, doc_chunks: list[dict[str, str]]) -> tuple[dict[str, Any], Engine]:
-    """주인이 입력한 프로필과 올린 자료만으로 브리핑을 쓴다. 근거를 대조해, 원문에 없는 내용은 저장하지 않는다."""
+    """주인이 입력한 프로필과 올린 자료만으로 브리핑 작성 (근거를 대조해 원문에 없는 내용은 저장 안 함)"""
     fallback = mock.briefing(owner)  # 프로필 필드를 그대로 옮긴 문장들
     if llm.enabled():
         tone = TONES.get(owner.tone, TONES["formal"])
@@ -486,7 +487,7 @@ def write_briefing(owner: Owner, doc_chunks: list[dict[str, str]]) -> tuple[dict
 
 
 def demo_chat_reply(persona: Owner, partner_nickname: str, history: list[dict[str, str]]) -> tuple[str, Engine]:
-    """history: [{'sender_id', 'content'}] 시간순. 마지막은 상대(실사용자)의 메시지."""
+    """history: [{'sender_id', 'content'}] 시간순, 마지막은 상대(실사용자)의 메시지"""
     if llm.enabled():
         system = (
             f"당신은 데모용 가상 인물 '{persona.nickname}'입니다. 소개팅 서비스 '메리대리'의 시연을 위해, "

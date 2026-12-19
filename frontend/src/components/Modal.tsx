@@ -4,8 +4,8 @@ import { createPortal } from 'react-dom'
 import { cx } from './ui'
 
 /**
- * 모달 틀: 배경 흐림, ESC·배경 클릭으로 닫기, 뒤 화면 스크롤 잠금, 열릴 때 포커스 이동.
- * 패널 모양은 `className`으로 호출하는 쪽이 정한다 (좁은 화면에서는 아래에서 올라오는 시트).
+ * - 모달 틀: 배경 흐림, ESC·배경 클릭으로 닫기, 뒤 화면 스크롤 잠금, 열릴 때 포커스 이동
+ * - 패널 모양은 `className`으로 호출하는 쪽이 결정 (좁은 화면에서는 아래에서 올라오는 시트)
  */
 export default function Modal({
   label,
@@ -19,7 +19,7 @@ export default function Modal({
   onClose: () => void
   children: ReactNode
   className?: string
-  /** false면 ESC·배경 클릭으로 닫히지 않는다 (진행 중인 작업 보호) */
+  /** false면 ESC·배경 클릭으로 닫히지 않음 (진행 중인 작업 보호) */
   dismissable?: boolean
   /** sheet: 모바일에서 하단 시트 / full: 모바일에서 화면 전체 */
   align?: 'sheet' | 'full'

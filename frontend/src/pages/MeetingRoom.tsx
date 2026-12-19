@@ -19,7 +19,7 @@ const WRAP_UP_MIN_MS = 1900
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
-/** 두 스냅샷 중 더 진행된 쪽을 고른다 (요청이 겹쳐 돌아와도 되감기지 않게) */
+/** 두 스냅샷 중 더 진행된 쪽 선택 (요청이 겹쳐 돌아와도 되감기지 않게) */
 function further(prev: Meeting | null, next: Meeting): Meeting {
   if (!prev) return next
   if (next.messages.length !== prev.messages.length) return next.messages.length > prev.messages.length ? next : prev
@@ -28,7 +28,7 @@ function further(prev: Meeting | null, next: Meeting): Meeting {
 
 export default function MeetingRoom() {
   const { id = '' } = useParams()
-  // 미팅이 바뀌면 진행 상태를 통째로 새로 시작한다
+  // 미팅이 바뀌면 진행 상태를 통째로 초기화
   return <Room key={id} id={id} />
 }
 
@@ -37,29 +37,29 @@ type Ceremony = 'idle' | 'judging' | 'planning' | 'done'
 function Room({ id }: { id: string }) {
   const { me } = useAuth()
   const qc = useQueryClient()
-  /** 서버 기준 최신 상태. 화면은 아래 view가 한 줄씩 따라간다 */
+  /** 서버 기준 최신 상태 (화면은 아래 view가 한 줄씩 따라감) */
   const [server, setServer] = useState<Meeting | null>(null)
   const [error, setError] = useState('')
   const [stalled, setStalled] = useState(false)
   const [celebrate, setCelebrate] = useState(false)
   const [runKey, setRunKey] = useState(0)
-  /** 화면에 올린 대사 수 — 서버가 앞서가도 한 줄씩만 공개한다 */
+  /** 화면에 올린 대사 수 — 서버가 앞서가도 한 줄씩만 공개 */
   const [revealed, setRevealed] = useState(0)
   /** 방금 올린 대사가 아직 타이핑 중인지 */
   const [typing, setTyping] = useState(false)
-  /** 화면보다 서버가 먼저 끝났을 때, 보고서 쓰는 장면을 잠깐 보여 준다 */
+  /** 화면보다 서버가 먼저 끝났을 때, 보고서 쓰는 장면을 잠깐 표시 */
   const [ceremony, setCeremony] = useState<Ceremony>('idle')
   /** 입장 시점에 이미 있던 메시지 수 — 그 뒤로 온 것만 타자기 효과 */
   const instantCount = useRef<number | null>(null)
-  /** 실제 판정·조율 단계를 화면에서 이미 봤다면 연출을 반복하지 않는다 */
+  /** 실제 판정·조율 단계를 화면에서 이미 봤다면 연출을 반복하지 않음 */
   const sawLiveWrapUp = useRef(false)
   const scroller = useRef<HTMLDivElement>(null)
   /** 드라이버(비동기 루프)가 화면 진행 상황을 읽기 위한 거울 */
   const screen = useRef({ revealed: 0, typing: false })
   screen.current = { revealed, typing }
 
-  // ── 진행 드라이버: step을 한 번씩 호출해 대화를 한 턴씩 전진시킨다 ──
-  // 다음 대사는 지금 대사가 화면에 쳐지는 동안 미리 받아 둔다 (Claude 응답 대기 시간을 숨긴다)
+  // ── 진행 드라이버: step을 한 번씩 호출해 대화를 한 턴씩 전진 ──
+  // 다음 대사는 지금 대사가 화면에 쳐지는 동안 미리 요청 (Claude 응답 대기 시간을 숨김)
   useEffect(() => {
     let alive = true
     setError('')
@@ -87,7 +87,7 @@ function Room({ id }: { id: string }) {
         const beforeStatus = current.status
         const wrapUp = beforeStatus !== 'running'
         if (wrapUp) {
-          // 판정·약속 단계는 대화가 화면에 다 올라온 뒤에 시작한다 (결과가 먼저 새지 않게)
+          // 판정·약속 단계는 대화가 화면에 다 올라온 뒤에 시작 (결과가 먼저 새지 않게)
           while (alive && (screen.current.revealed < before || screen.current.typing)) await sleep(200)
           if (!alive) return
         }
@@ -96,7 +96,7 @@ function Room({ id }: { id: string }) {
         try {
           next = await api.stepMeeting(id)
           failures = 0
-          // 대본 모드처럼 응답이 즉시 와도 '보고서 쓰는 중' 장면은 읽을 시간만큼 보여 준다
+          // 대본 모드처럼 응답이 즉시 와도 '보고서 쓰는 중' 장면은 읽을 시간만큼 표시
           if (wrapUp) await sleep(Math.max(0, WRAP_UP_MIN_MS - (Date.now() - startedAt)))
         } catch (e) {
           failures += 1
@@ -134,7 +134,7 @@ function Room({ id }: { id: string }) {
     }
   }, [id, runKey, qc])
 
-  // ── 공개 큐: 앞 대사가 다 쳐지면 한 박자 쉬고 다음 대사를 올린다 ──
+  // ── 공개 큐: 앞 대사가 다 쳐지면 한 박자 쉬고 다음 대사 공개 ──
   const total = server?.messages.length ?? 0
   useEffect(() => {
     if (typing || revealed >= total) return
@@ -181,7 +181,7 @@ function Room({ id }: { id: string }) {
     return () => window.clearTimeout(t)
   }, [settled, serverStatus, ceremony])
 
-  /** 화면에 보여 줄 상태: 아직 공개하지 않은 대사·결과는 가린다 */
+  /** 화면에 보여 줄 상태: 아직 공개하지 않은 대사·결과는 숨김 */
   const view = useMemo<Meeting | null>(() => {
     if (!server) return null
     if (server.status === 'error') return server
@@ -219,7 +219,7 @@ function Room({ id }: { id: string }) {
     }
   }, [messageCount, status])
 
-  // 지켜보던 미팅이 끝나면 보고서로 데려간다
+  // 지켜보던 미팅이 끝나면 보고서로 이동
   const reportRef = useRef<HTMLDivElement>(null)
   const watchedLive = useRef(false)
   useEffect(() => {
@@ -270,7 +270,7 @@ function Room({ id }: { id: string }) {
   }
   if (!view || !me) return <Spinner label="미팅룸 문을 여는 중…" />
 
-  // 여기부터는 화면용 상태(view)만 쓴다
+  // 여기부터는 화면용 상태(view)만 사용
   const meeting = view
   const live = LIVE.includes(meeting.status)
   const lastLine = meeting.messages[meeting.messages.length - 1]

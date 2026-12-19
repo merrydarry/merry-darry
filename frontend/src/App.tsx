@@ -43,7 +43,7 @@ function ScrollToTop() {
   const { pathname } = useLocation()
   const prev = useRef(pathname)
   useEffect(() => {
-    // 채용 모달은 첫 화면 위에 뜨므로(/ ↔ /start) 뒤 화면을 움직이지 않는다
+    // 채용 모달은 첫 화면 위에 뜨므로(/ ↔ /start) 뒤 화면은 고정
     const overlay = ['/', '/start']
     const keep = overlay.includes(prev.current) && overlay.includes(pathname)
     prev.current = pathname
@@ -58,7 +58,7 @@ export default function App() {
       <ScrollToTop />
       <Routes>
       <Route path="/" element={<Landing />} />
-      {/* 채용 절차는 첫 화면 위에 모달로 뜬다 */}
+      {/* 채용 절차는 첫 화면 위에 모달로 표시 */}
       <Route path="/start" element={<Landing start />} />
       <Route path="/decide" element={<LinkLanding kind="decide" />} />
       <Route path="/open" element={<LinkLanding kind="open" />} />

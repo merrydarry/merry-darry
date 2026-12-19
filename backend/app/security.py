@@ -1,4 +1,4 @@
-"""무상태 HMAC 서명 토큰 (세션 · 매직 링크 · 메일의 보고서 열람/결재 링크)."""
+"""무상태 HMAC 서명 토큰 (세션 · 매직 링크 · 메일의 보고서 열람/결재 링크)"""
 from __future__ import annotations
 
 import base64
@@ -35,7 +35,7 @@ def make_token(purpose: str, user_id: str, ttl: int, **extra: Any) -> str:
 
 
 def read_token(token: str, purpose: str) -> Optional[dict[str, Any]]:
-    """서명·만료·용도를 확인하고 payload를 돌려준다. 실패하면 None."""
+    """서명·만료·용도 확인 후 payload 반환 (실패 시 None)"""
     try:
         body, sig = token.split(".", 1)
         if not hmac.compare_digest(sig, _sign(body)):
@@ -63,5 +63,5 @@ def decision_token(user_id: str, match_id: str, decision: str) -> str:
 
 
 def open_token(user_id: str, match_id: str) -> str:
-    """매칭 보고 메일의 '상대 사진 · 대화록 보러 가기' 링크. 열람(로그인)만 하고 결재는 하지 않는다."""
+    """매칭 보고 메일의 '상대 사진 · 대화록 보러 가기' 링크 — 열람(로그인)만, 결재는 없음"""
     return make_token("open", user_id, LINK_TTL, m=match_id)

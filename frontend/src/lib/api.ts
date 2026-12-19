@@ -29,7 +29,7 @@ export type Briefing = {
   selling_points: string[]
   cautions: string[]
   pitch: string
-  /** 예전 형식이거나 그 뒤 프로필·자료가 바뀐 브리핑. 내용을 믿지 않고 새로 받아 온다. */
+  /** 예전 형식이거나 그 뒤 프로필·자료가 바뀐 브리핑 (내용을 믿지 않고 새로 요청) */
   stale: boolean
 } | null
 
@@ -49,7 +49,7 @@ export type Me = {
   seeking: 'male' | 'female' | 'any'
   contact: string
   onboarded: boolean
-  /** 프로필 사진 (성사된 상대에게만 공개). 없으면 null */
+  /** 프로필 사진 (성사된 상대에게만 공개), 없으면 null */
   photo_url: string | null
   profile: Profile
   rudolph: { name: string; style: RudolphStyle; tone: Tone; briefing: Briefing }
@@ -135,7 +135,7 @@ export type Match = {
   headline: string
   partner_contact: string | null
   my_contact: string
-  /** 성사된 뒤에만 내려온다. 데모 주민은 null → 일러스트로 대체 */
+  /** 성사된 뒤에만 전달됨, 데모 주민은 null → 일러스트로 대체 */
   partner_photo_url: string | null
   my_photo_url: string | null
   partner_gender: Me['gender']

@@ -63,7 +63,7 @@ export default function Landing({ start = false }: { start?: boolean }) {
   const navigate = useNavigate()
   const [loginOpen, setLoginOpen] = useState(false)
   const dday = useMemo(daysToChristmas, [])
-  // 브리핑 직후에는 완료 화면을 보여 줘야 하므로, 들어올 때 이미 채용을 끝낸 경우만 마을로 보낸다
+  // 브리핑 직후에는 완료 화면을 보여 줘야 하므로, 들어올 때 이미 채용을 끝낸 경우만 마을로 이동
   const onboardedAtEntry = useRef<boolean | null>(null)
   if (me && onboardedAtEntry.current === null) onboardedAtEntry.current = me.onboarded
   if (!token) onboardedAtEntry.current = null
@@ -390,7 +390,7 @@ export default function Landing({ start = false }: { start?: boolean }) {
           mode="create"
           onClose={() => navigate('/')}
           onDone={() => {
-            // 출근 첫날: 루돌프가 커뮤니티 게시판부터 훑어 제안 알림을 만들어 둔다
+            // 출근 첫날: 루돌프가 커뮤니티 게시판부터 훑어 제안 알림 생성
             api.scoutEvents().catch(() => undefined)
             navigate('/home')
           }}
@@ -511,7 +511,7 @@ function DemoRoom() {
       </div>
 
       {/* 떠 있는 루돌프 */}
-      {/* 2단 배치(lg 이상)에서만 띄운다. 그보다 좁으면 카드가 본문 아래로 내려와 위 문구를 가린다. */}
+      {/* 2단 배치(lg 이상)에서만 표시 (그보다 좁으면 카드가 본문 아래로 내려와 위 문구를 가림) */}
       <div className="pointer-events-none absolute -right-7 -top-[86px] hidden animate-float lg:block">
         <Rudolph style={{ hat: 'santa', scarf: 'red' }} size={104} />
       </div>

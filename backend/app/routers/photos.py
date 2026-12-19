@@ -1,4 +1,4 @@
-"""프로필 사진 바이트 서빙. <img src>로 쓰이므로 인증 헤더 대신 추측할 수 없는 key가 접근 권한이다."""
+"""프로필 사진 바이트 서빙 (<img src>로 쓰이므로 인증 헤더 대신 추측 불가능한 key가 접근 권한)"""
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Response

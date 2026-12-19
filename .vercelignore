@@ -1,4 +1,4 @@
-# 배포에 올리지 않는 것들 (.vercelignore가 있으면 .gitignore는 참고하지 않으므로 전부 적는다)
+# 배포에 올리지 않는 것들 (.vercelignore가 있으면 .gitignore를 참고하지 않으므로 전부 기재)
 .env
 .env.*
 !.env.example

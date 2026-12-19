@@ -4,7 +4,7 @@ import type { RudolphStyle, Source } from '../lib/api'
 import Rudolph from './Rudolph'
 import { cx, TypingDots } from './ui'
 
-/** 글자를 한 자씩 풀어내는 타자기. done이 되면 onDone을 한 번 부른다. */
+/** 글자를 한 자씩 풀어내는 타자기 (done이 되면 onDone을 한 번 호출) */
 export function useTypewriter(text: string, enabled: boolean, speed = 26, onDone?: () => void) {
   const [count, setCount] = useState(enabled ? 0 : text.length)
   const doneRef = useRef(onDone)

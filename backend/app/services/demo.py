@@ -1,7 +1,9 @@
-"""데모 주민: 혼자서도 전체 플로우(스카우트 → 미팅 → 매칭 → 수락 → 채팅)를 시연할 수 있게 해 주는 가상의 주인들.
+"""데모 주민: 혼자서도 전체 플로우(스카우트 → 미팅 → 매칭 → 수락 → 채팅)를 시연할 수 있게 해 주는 가상의 주인들
 
-- 이메일은 `*@demo.merrydarry.app`, `is_demo=True`. 화면에는 '데모 주민'으로 표시된다.
-- 메일은 발송하지 않고(skipped), 실제 주인이 수락하면 몇 초 뒤 수락(먼저 결재하지 않음), 채팅에는 페르소나로 답한다.
+- 이메일은 `*@demo.merrydarry.app`, `is_demo=True`, 화면에는 '데모 주민'으로 표시
+- 메일은 발송하지 않음(skipped)
+- 실제 주인이 수락하면 몇 초 뒤 수락 (먼저 결재하지 않음)
+- 채팅에는 페르소나로 응답
 """
 from __future__ import annotations
 
@@ -260,7 +262,7 @@ PERSONAS: list[dict[str, Any]] = [
 
 
 def seed_demo_residents(db: Session) -> int:
-    """데모 주민이 하나도 없을 때만 심는다. 동시 콜드 스타트에 대비해 advisory lock을 잡는다."""
+    """데모 주민이 하나도 없을 때만 생성 (동시 콜드 스타트에 대비해 advisory lock 사용)"""
     db.execute(text("SELECT pg_advisory_xact_lock(72190426)"))
     existing = db.execute(select(func.count()).select_from(User).where(User.is_demo.is_(True))).scalar_one()
     if existing:
@@ -344,7 +346,7 @@ DEMO_EVENTS: list[dict[str, Any]] = [
 
 
 def seed_demo_events(db: Session) -> int:
-    """데모 주민이 호스트인 모임이 하나도 없을 때만 심는다 (여러 번 불러도 한 번만)."""
+    """데모 주민이 호스트인 모임이 하나도 없을 때만 생성 (여러 번 불러도 한 번만)"""
     from ..models import Event, EventParticipant
     from . import events as event_service
 

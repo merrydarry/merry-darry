@@ -78,8 +78,8 @@ function draftFrom(me?: Me): Draft {
 }
 
 /**
- * 루돌프 채용(처음 설정) · 인사 기록 수정을 모달로 진행한다.
- * 단계마다 서버에 저장하므로 창을 닫아도 입력한 단계까지는 남는다.
+ * - 루돌프 채용(처음 설정) · 인사 기록 수정을 모달로 진행
+ * - 단계마다 서버에 저장하므로 창을 닫아도 입력한 단계까지는 유지
  */
 export default function OnboardingModal({
   mode = 'create',
@@ -102,7 +102,7 @@ export default function OnboardingModal({
   const hydrated = useRef(!!me)
   const body = useRef<HTMLDivElement>(null)
 
-  // 로그인된 사용자가 새로고침으로 들어온 경우 초안을 서버 값으로 채운다
+  // 로그인된 사용자가 새로고침으로 들어온 경우 초안을 서버 값으로 채움
   useEffect(() => {
     if (me && !hydrated.current) {
       hydrated.current = true

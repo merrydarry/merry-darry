@@ -1,8 +1,8 @@
-"""대본(mock) 엔진: Claude 자격 증명이 없거나 호출이 실패했을 때 쓰는 프로필 기반 템플릿.
+"""대본(mock) 엔진: Claude 자격 증명이 없거나 호출이 실패했을 때 쓰는 프로필 기반 템플릿
 
-두 주인의 실제 프로필 필드(취미·직업·일정·예산·크리스마스 소원)만 끼워 넣는다.
-주인이 입력하지 않은 항목은 그럴듯한 말로 메우지 않고 "아직 받아 두지 못했다"고 말한다.
-결과는 입력이 같으면 항상 같다 (결정적).
+- 두 주인의 실제 프로필 필드(취미·직업·일정·예산·크리스마스 소원)만 삽입
+- 주인이 입력하지 않은 항목은 그럴듯한 말로 메우지 않고 "아직 받아 두지 못했다"고 응답
+- 입력이 같으면 결과도 항상 동일 (결정적)
 """
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from .cards import Owner
 
 
 def _has_batchim(word: str) -> Optional[int]:
-    """마지막 글자의 종성 인덱스 (없으면 0). 한글이 아니면 None."""
+    """마지막 글자의 종성 인덱스 (없으면 0, 한글이 아니면 None)"""
     for ch in reversed(word.strip()):
         if "가" <= ch <= "힣":
             return (ord(ch) - 0xAC00) % 28
@@ -28,7 +28,7 @@ def _has_batchim(word: str) -> Optional[int]:
 
 
 def josa(word: str, pair: str) -> str:
-    """josa('영화', '을/를') → '영화를'. pair: 은/는 · 이/가 · 을/를 · 과/와 · 으로/로 · 이라고/라고"""
+    """josa('영화', '을/를') → '영화를' (pair: 은/는 · 이/가 · 을/를 · 과/와 · 으로/로 · 이라고/라고)"""
     with_b, without_b = pair.split("/")
     jong = _has_batchim(word)
     if jong is None:
@@ -80,7 +80,7 @@ def _budget_close(a: str, b: str) -> bool:
 
 
 def _wish_np(wish: str) -> str:
-    """'…에서 편하게 대화하고 싶어요.' → '…에서 편하게 대화하기' (문장 속에 끼워 넣기 좋은 명사구)."""
+    """'…에서 편하게 대화하고 싶어요.' → '…에서 편하게 대화하기' (문장 속에 끼워 넣기 좋은 명사구)"""
     text = (wish or "").strip().rstrip(".!~ ")
     m = re.match(r"^(.+)고\s*싶(?:어요|습니다|네요|어|다)$", text)
     return (m.group(1) + "기") if m else text
@@ -101,7 +101,7 @@ def _meeting_place(ra: str, rb: str) -> str:
 
 
 def _caution(owner: Owner) -> str:
-    """주인이 직접 알려 준 주의사항·조건만 전한다. 없으면 없다고 말한다 (약점을 만들어 내지 않는다)."""
+    """주인이 직접 알려 준 주의사항·조건만 전달, 없으면 없다고 응답 (약점을 만들어 내지 않음)"""
     if owner.cautions:
         text = owner.cautions[0].rstrip(". ")
         return text + "."
@@ -244,7 +244,7 @@ def verdict(me: Owner, other: Owner, similarity: float) -> dict[str, Any]:
     if overlap:
         score += 4
     elif mine and theirs:
-        score -= 14  # 일정이 하나도 안 겹치면 만남 자체가 어렵다
+        score -= 14  # 일정이 하나도 안 겹치면 만남 자체가 어려움
     if not _budget_close(p.get("budget") or "", q.get("budget") or ""):
         score -= 3
     score_i = int(max(35, min(97, round(score))))
@@ -298,7 +298,7 @@ _TIMES = [("저녁", "19:00"), ("밤", "21:00"), ("낮", "13:00"), ("점심", "1
 
 
 def plan(a: Owner, b: Owner) -> dict[str, str]:
-    """두 주인이 입력한 일정·예산·지역만으로 약속 초안을 잡는다. 입력이 없는 칸은 '미정'으로 두고 그 사실을 적는다."""
+    """두 주인이 입력한 일정·예산·지역만으로 약속 초안 작성 (입력이 없는 칸은 '미정'으로 두고 그 사실을 명시)"""
     pa, pb = a.profile, b.profile
     mine, theirs = pa.get("availability") or [], pb.get("availability") or []
     overlap = _slots_overlap(mine, theirs)
@@ -349,9 +349,11 @@ def plan(a: Owner, b: Owner) -> dict[str, str]:
 
 
 def briefing(owner: Owner) -> dict[str, Any]:
-    """프로필에 입력된 값만 문장으로 옮긴 브리핑. 입력이 적으면 항목도 적다 (빈 목록일 수 있다).
+    """프로필에 입력된 값만 문장으로 옮긴 브리핑
 
-    성격·습관 같은 것을 덧붙이지 않는다. Claude 브리핑에서 근거가 확인되지 않은 칸을 메우는 데도 쓰인다.
+    - 입력이 적으면 항목도 적음 (빈 목록 가능)
+    - 성격·습관 같은 것을 덧붙이지 않음
+    - Claude 브리핑에서 근거가 확인되지 않은 칸을 메우는 데도 사용
     """
     p = owner.profile
     hobbies = owner.hobbies
@@ -382,7 +384,7 @@ def briefing(owner: Owner) -> dict[str, Any]:
         cautions.append(f"꼭 피하고 싶은 점으로 '{dealbreakers}'{'이라고' if (_has_batchim(dealbreakers) or 0) else '라고'} 적어 주셨습니다")
 
     wish = _wish_np(p.get("christmas_wish") or "")
-    ends_open = _has_batchim(lead) == 0  # 받침 없이 끝나는가 (한글이 아니면 받침 있는 쪽으로 읽는다)
+    ends_open = _has_batchim(lead) == 0  # 받침 없이 끝나는지 여부 (한글이 아니면 받침 있는 쪽으로 처리)
     if lead and hobbies:
         first = f"저희 주인님께서는 {lead}{'시고' if ends_open else '이시고'}, 평소 {josa(_and(hobbies), '을/를')} 즐기십니다. "
     elif lead:

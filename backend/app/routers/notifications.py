@@ -1,4 +1,4 @@
-"""서비스 안 알림 (모임 제안 · 참가 · 취소 · 매칭 보고)."""
+"""서비스 안 알림 (모임 제안 · 참가 · 취소 · 매칭 보고)"""
 from __future__ import annotations
 
 from typing import Optional

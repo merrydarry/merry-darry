@@ -34,7 +34,7 @@ export default function Village({ residents, selectedId, onSelect, className, ma
   const box = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(1100)
 
-  // 좁은 화면에서는 마릿수를 줄여 이름표가 겹치지 않게 한다
+  // 좁은 화면에서는 마릿수를 줄여 이름표 겹침 방지
   useEffect(() => {
     const el = box.current
     if (!el) return
@@ -62,7 +62,7 @@ export default function Village({ residents, selectedId, onSelect, className, ma
       <Scenery />
       {shown.map((r, i) => (
         <Walker
-          // 보이는 인원이 바뀌면(화면 폭 변화 등) 자리를 다시 고르게 나눈다
+          // 보이는 인원이 바뀌면(화면 폭 변화 등) 자리를 다시 고르게 배분
           key={`${r.user_id}:${shown.length}`}
           resident={r}
           index={i}
@@ -283,7 +283,7 @@ function Walker({
       later(() => setWalking(false), ms)
       later(wander, ms + 1800 + Math.random() * 5200)
     }
-    // 주민마다 다른 지점에서 시작해 차례로 돌려 말한다 (여럿이 같은 말을 동시에 하지 않게)
+    // 주민마다 다른 지점에서 시작해 차례로 돌려 말하기 (여럿이 같은 말을 동시에 하지 않게)
     let mutterIndex = hash(resident.user_id) % VILLAGE_MUTTERS.length
     const talk = () => {
       mutterIndex = (mutterIndex + 1 + Math.floor(Math.random() * 3)) % VILLAGE_MUTTERS.length

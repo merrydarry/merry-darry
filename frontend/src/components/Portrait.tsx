@@ -2,8 +2,8 @@ import { useId, useState } from 'react'
 import { cx } from './ui'
 
 /**
- * 주인님 사진. 실제 사진이 있으면 그대로, 없으면(데모 주민) 사람을 흉내 내지 않는
- * 평면 일러스트를 그린다. seed가 같으면 항상 같은 그림이 나온다.
+ * - 주인님 사진: 실제 사진이 있으면 그대로, 없으면(데모 주민) 사람을 흉내 내지 않는 평면 일러스트
+ * - seed가 같으면 항상 같은 그림
  */
 export default function Portrait({
   url,

@@ -1,4 +1,4 @@
-"""프로필/루돌프 기본값과 정규화."""
+"""프로필/루돌프 기본값과 정규화"""
 from __future__ import annotations
 
 from typing import Any, Optional
@@ -48,7 +48,7 @@ def _clean_age(value: Any) -> Optional[int]:
 
 
 def normalise_profile(raw: Optional[dict[str, Any]]) -> dict[str, Any]:
-    """저장된 값이 무엇이든 프론트가 기대하는 Profile 모양으로 맞춘다."""
+    """저장된 값이 무엇이든 프론트가 기대하는 Profile 모양으로 정규화"""
     profile = default_profile()
     raw = raw or {}
     for key in _STR_FIELDS:

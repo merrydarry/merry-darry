@@ -42,7 +42,7 @@ export default function MatchDetail() {
     if (match?.status === 'connected' && prev.current && prev.current !== 'connected') {
       prev.current = match.status
       setCelebrate(true)
-      // 연락처 카드는 맨 위에 생기므로 그쪽으로 데려간다
+      // 연락처 카드는 맨 위에 생기므로 그쪽으로 스크롤
       window.scrollTo({ top: 0, behavior: 'smooth' })
       const t = window.setTimeout(() => setCelebrate(false), 5200)
       return () => window.clearTimeout(t)
@@ -324,7 +324,7 @@ function Connected({ match }: { match: MatchDetailType }) {
 }
 
 /* ── 주인님끼리 채팅 ────────────────────────────────── */
-/* ── 수락 전: 주인끼리의 대화는 연락처와 함께 잠겨 있다 ─────────── */
+/* ── 수락 전: 주인끼리의 대화는 연락처와 함께 잠금 ─────────── */
 function ChatLocked({ nickname }: { nickname: string }) {
   return (
     <section className="glass flex items-center gap-4 rounded-[24px] px-5 py-5">
@@ -369,7 +369,7 @@ function OwnerChat({ match, myId }: { match: MatchDetailType; myId: string }) {
     try {
       qc.setQueryData(['chat', match.id], await api.sendChat(match.id, content))
       if (match.partner.is_demo) {
-        // 데모 주민은 AI가 주인 역할을 연기해 답장한다
+        // 데모 주민은 AI가 주인 역할을 연기해 답장
         setPartnerTyping(true)
         try {
           qc.setQueryData(['chat', match.id], await api.demoReply(match.id))

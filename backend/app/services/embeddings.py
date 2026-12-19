@@ -1,8 +1,8 @@
-"""임베딩 (dim 1024).
+"""임베딩 (dim 1024)
 
-- VOYAGE_API_KEY가 있으면 Voyage AI(`voyage-4`)를 HTTP로 호출한다.
-- 없으면 순수 파이썬 로컬 폴백: 글자 2·3-gram + 어절을 부호 있는 feature hashing으로 1024차원에 뿌리고 L2 정규화.
-  의미 임베딩은 아니지만 한국어 키워드 겹침은 꽤 잘 잡아서 키 없이도 pgvector 검색이 동작한다.
+- VOYAGE_API_KEY가 있으면 Voyage AI(`voyage-4`)를 HTTP로 호출
+- 없으면 순수 파이썬 로컬 폴백: 글자 2·3-gram + 어절을 부호 있는 feature hashing으로 1024차원에 뿌리고 L2 정규화
+- 로컬 폴백은 의미 임베딩은 아니지만 한국어 키워드 겹침을 잘 잡아, 키 없이도 pgvector 검색 동작
 """
 from __future__ import annotations
 
@@ -26,7 +26,7 @@ _EMPTY = "(내용 없음)"
 
 
 def active_embedder() -> str:
-    """DB에 저장된 벡터가 어떤 임베더로 만들어졌는지 구분하는 이름."""
+    """DB에 저장된 벡터가 어떤 임베더로 만들어졌는지 구분하는 이름"""
     if settings.voyage_api_key:
         return f"voyage:{settings.voyage_model}"
     return LOCAL_NAME
@@ -75,7 +75,7 @@ def local_embed(text: str) -> list[float]:
 
 
 def _voyage_embed(texts: list[str], input_type: InputType) -> list[list[float]]:
-    # voyage-4 계열의 기본 출력 차원이 1024라 output_dimension은 보내지 않는다 (아래에서 차원 검증).
+    # voyage-4 계열의 기본 출력 차원이 1024라 output_dimension은 보내지 않음 (아래에서 차원 검증)
     body = json.dumps({"input": texts, "model": settings.voyage_model, "input_type": input_type}).encode("utf-8")
     req = urllib.request.Request(
         f"{settings.voyage_base_url}/embeddings",
@@ -103,7 +103,7 @@ def embed(texts: list[str], input_type: InputType = "document") -> list[list[flo
                 out.extend(_voyage_embed(texts[i:i + 64], input_type))
             return out
         except (urllib.error.URLError, urllib.error.HTTPError, ValueError, KeyError, TimeoutError) as exc:
-            # 같은 컬럼에 다른 공간의 벡터가 섞이지만, 데모가 죽는 것보다는 낫다.
+            # 같은 컬럼에 다른 공간의 벡터가 섞이지만, 데모 중단보다는 나은 선택
             log.warning("Voyage embedding failed, falling back to local hashing: %s", exc)
     return [local_embed(t) for t in texts]
 

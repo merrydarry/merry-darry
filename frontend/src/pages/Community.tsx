@@ -16,7 +16,7 @@ const TAG_SUGGESTIONS = ['크리스마스', '솔로 환영', '소규모', '처�
 
 type Filter = 'all' | 'suggested' | 'mine'
 
-/** 커뮤니티: 누구든 모임을 개최하면, 루돌프들이 주인님 관심사에 맞는 모임을 찾아 알림으로 제안한다 */
+/** 커뮤니티: 누구든 모임을 개최하면, 루돌프들이 주인님 관심사에 맞는 모임을 찾아 알림으로 제안 */
 export default function Community() {
   const { me } = useAuth()
   const qc = useQueryClient()
@@ -27,7 +27,7 @@ export default function Community() {
 
   const events = useQuery({ queryKey: ['events'], queryFn: api.events, refetchInterval: 20_000 })
 
-  // 들어올 때 내 루돌프가 게시판을 한 번 훑는다 (이미 본 모임은 다시 제안하지 않음)
+  // 들어올 때 내 루돌프가 게시판을 한 번 탐색 (이미 본 모임은 다시 제안하지 않음)
   const scout = useMutation({
     mutationFn: api.scoutEvents,
     onSuccess: (res) => {
@@ -470,7 +470,7 @@ function CreateEventModal({
 
   const create = useMutation({
     mutationFn: async () => {
-      // 루돌프들이 소문을 내는 시간을 잠깐 보여 준다
+      // 루돌프들이 소문을 내는 시간을 잠깐 표시
       const [res] = await Promise.all([api.createEvent(form), new Promise((r) => setTimeout(r, 1600))])
       return res
     },

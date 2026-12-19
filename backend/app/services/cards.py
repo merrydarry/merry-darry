@@ -1,4 +1,4 @@
-"""에이전트에 넘기는 주인 정보 스냅샷. ORM 세션과 분리된 순수 데이터라 스레드에서 써도 안전하다."""
+"""에이전트에 넘기는 주인 정보 스냅샷 (ORM 세션과 분리된 순수 데이터라 스레드에서도 안전)"""
 from __future__ import annotations
 
 import hashlib
@@ -9,18 +9,19 @@ from typing import Any, Optional
 from ..models import Rudolph, User
 from ..profile import normalise_profile
 
-# 브리핑 형식 버전. 2부터는 주인이 입력한 내용에 근거가 있는 항목만 담고, 어떤 프로필을 보고 썼는지(basis)를 함께 적는다.
+# - 브리핑 형식 버전
+# - 2부터: 주인이 입력한 내용에 근거가 있는 항목만 포함, 근거 프로필 지문(basis)을 함께 기록
 BRIEFING_VERSION = 2
 
 
 def profile_basis(nickname: str, gender: str, profile: dict[str, Any]) -> str:
-    """브리핑이 어떤 프로필을 보고 쓰였는지 나타내는 지문. 프로필이 바뀌면 값이 달라진다."""
+    """브리핑이 어떤 프로필을 보고 쓰였는지 나타내는 지문 (프로필이 바뀌면 값도 변경)"""
     raw = json.dumps([nickname, gender, normalise_profile(profile)], ensure_ascii=False, sort_keys=True)
     return hashlib.sha1(raw.encode("utf-8")).hexdigest()[:16]
 
 
 def briefing_is_current(briefing: Optional[dict[str, Any]], nickname: str, gender: str, profile: dict[str, Any]) -> bool:
-    """지금 프로필을 보고, 근거 대조를 거쳐 쓰인 브리핑인가."""
+    """현재 프로필을 보고 근거 대조를 거쳐 쓰인 브리핑인지 여부"""
     return bool(
         briefing
         and briefing.get("v") == BRIEFING_VERSION
@@ -46,10 +47,10 @@ class Owner:
 
     @property
     def trusted_briefing(self) -> Optional[dict[str, Any]]:
-        """미팅에서 사실로 말해도 되는 브리핑만 돌려준다.
+        """미팅에서 사실로 말해도 되는 브리핑만 반환
 
-        예전 형식이거나 그 뒤 프로필이 바뀐 브리핑에는 지금의 주인 정보에 없는 내용이 남아 있을 수 있어 쓰지 않는다.
-        데모 주민의 브리핑은 손으로 써 둔 설정이라 그대로 믿는다.
+        - 예전 형식이거나 그 뒤 프로필이 바뀐 브리핑: 현재 주인 정보에 없는 내용이 남아 있을 수 있어 사용 안 함
+        - 데모 주민의 브리핑: 손으로 써 둔 설정이라 그대로 신뢰
         """
         if not self.briefing:
             return None

@@ -1,4 +1,4 @@
-/** 올리기 전에 브라우저에서 사진을 줄인다 (긴 변 max px, JPEG). 원본이 작으면 그대로 다시 인코딩만 한다. */
+/** 올리기 전에 브라우저에서 사진 축소 (긴 변 max px, JPEG), 원본이 작으면 재인코딩만 수행 */
 export async function shrinkImage(file: File, max = 1080, quality = 0.86): Promise<Blob> {
   const source = await decode(file)
   const scale = Math.min(1, max / Math.max(source.width, source.height))

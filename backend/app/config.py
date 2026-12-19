@@ -1,4 +1,4 @@
-"""환경 변수 기반 설정. 프로젝트 루트의 `.env`를 읽는다 (이미 설정된 환경 변수가 우선)."""
+"""환경 변수 기반 설정 — 프로젝트 루트의 `.env` 로드 (이미 설정된 환경 변수 우선)"""
 from __future__ import annotations
 
 import os
@@ -9,7 +9,7 @@ from dotenv import load_dotenv
 ROOT = Path(__file__).resolve().parents[2]
 load_dotenv(ROOT / ".env")
 
-# 빈 문자열로 설정된 자격 증명은 SDK의 다른 인증 경로(ant auth login 등)를 가리므로 제거한다.
+# 빈 문자열 자격 증명은 SDK의 다른 인증 경로(ant auth login 등)를 가리므로 제거
 for _key in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"):
     if _key in os.environ and not os.environ[_key].strip():
         del os.environ[_key]
@@ -34,7 +34,7 @@ def _int(name: str, default: int) -> int:
 
 
 def normalise_db_url(url: str) -> str:
-    """Neon/Vercel이 주는 postgres:// · postgresql:// URL을 psycopg3 드라이버 URL로 바꾼다."""
+    """Neon/Vercel이 주는 postgres:// · postgresql:// URL을 psycopg3 드라이버 URL로 변환"""
     if url.startswith("postgres://"):
         url = "postgresql://" + url[len("postgres://"):]
     if url.startswith("postgresql://"):
@@ -43,7 +43,7 @@ def normalise_db_url(url: str) -> str:
 
 
 def _app_url() -> str:
-    """메일 링크에 쓰는 서비스 주소. Vercel에서는 APP_URL을 안 넣었거나 로컬 주소면 프로덕션 도메인을 쓴다."""
+    """메일 링크에 쓰는 서비스 주소 (Vercel에서 APP_URL이 없거나 로컬 주소면 프로덕션 도메인 사용)"""
     url = _env("APP_URL").rstrip("/")
     prod = _env("VERCEL_PROJECT_PRODUCTION_URL")
     if prod and (not url or "localhost" in url or "127.0.0.1" in url):

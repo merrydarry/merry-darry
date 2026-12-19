@@ -19,5 +19,5 @@ frontend/dist/
 .vercel
 .env*
 
-# 예시 파일은 올린다 (위의 .env* 규칙보다 뒤에 있어야 적용됨)
+# 예시 파일은 추적 대상 (위의 .env* 규칙보다 뒤에 있어야 적용됨)
 !.env.example

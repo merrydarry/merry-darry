@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 
 type Flake = { x: number; y: number; r: number; vy: number; vx: number; phase: number; alpha: number }
 
-/** 화면 전체에 깔리는 눈. 캔버스 한 장으로 가볍게 그린다. */
+/** 화면 전체에 깔리는 눈 (캔버스 한 장으로 가볍게 렌더링) */
 export default function Snow({ density = 1 }: { density?: number }) {
   const ref = useRef<HTMLCanvasElement>(null)
 

@@ -1,7 +1,8 @@
-"""커뮤니티 모임: 호스트가 모임을 열면 루돌프들이 훑어보고, 주인의 평소 관심사와 맞는 모임만 알림으로 제안한다.
+"""커뮤니티 모임: 호스트가 모임을 열면 루돌프들이 훑어보고, 주인의 평소 관심사와 맞는 모임만 알림으로 제안
 
-점수(0~100) = 모임 글 임베딩 ↔ 주인의 self_vec 코사인 유사도 + (모임 제목·태그 ↔ 주인의 취미·가치관) 겹침 가산.
-제안 한 줄(이유)은 받는 주인의 루돌프 관점에서 쓴다. Claude가 실패하면 그 호출만 템플릿으로 대체한다.
+- 점수(0~100) = 모임 글 임베딩 ↔ 주인의 self_vec 코사인 유사도 + (모임 제목·태그 ↔ 주인의 취미·가치관) 겹침 가산
+- 제안 한 줄(이유)은 받는 주인의 루돌프 관점에서 작성
+- Claude 실패 시 그 호출만 템플릿으로 대체
 """
 from __future__ import annotations
 
@@ -30,7 +31,7 @@ KST = timezone(timedelta(hours=9))
 MAX_SUGGEST_REAL = 5  # 모임이 열릴 때 제안 알림을 받는 실사용자 수
 MAX_AUTOJOIN_DEMO = 3  # 모임이 열릴 때 알아서 참가하는 데모 주민 수
 MAX_SCOUT = 3  # 내 루돌프가 한 번 둘러보고 가져오는 모임 수
-MIN_SCORE = 55  # 이 점수 미만이면 '관심사와 맞는다'고 보지 않는다
+MIN_SCORE = 55  # 이 점수 미만이면 관심사와 맞지 않는 것으로 판단
 PARTICIPANTS_SHOWN = 8
 
 # 취미 표현의 꼬리말처럼 그 자체로는 관심사를 가리키지 않는 낱말 (겹침 판정에서 제외)
@@ -62,10 +63,10 @@ def embed_event(event: Event) -> None:
 
 
 def interest_hits(profile: dict[str, Any], event: dict[str, Any]) -> list[str]:
-    """주인의 취미·가치관 가운데 모임(제목·태그·분류·설명)과 겹치는 것. 제안 이유에 그대로 쓴다."""
+    """주인의 취미·가치관 가운데 모임(제목·태그·분류·설명)과 겹치는 것 (제안 이유에 그대로 사용)"""
     head = _squash(f"{event['title']} {' '.join(event['tags'])}")
     body = head + _squash(event.get("description", ""))
-    # 분류 '기타'는 취미 '기타(악기)'와 헷갈리므로 낱말 겹침에서는 뺀다.
+    # 분류 '기타'는 취미 '기타(악기)'와 헷갈리므로 낱말 겹침에서 제외
     words = [*event["tags"], *([] if event["category"] == "기타" else [event["category"]])]
     labels = [_squash(t) for t in words if len(_squash(t)) >= 2 and t not in _GENERIC]
     hits: list[str] = []
@@ -85,12 +86,14 @@ def interest_hits(profile: dict[str, Any], event: dict[str, Any]) -> list[str]:
 
 
 def score_of(cosine: float, hits: int) -> int:
-    """0~100. 낱말이 실제로 겹치면(hits) 확실한 신호로 보고 크게 얹고, 겹침이 없으면 유사도가 아주 높을 때만 통과시킨다.
+    """0~100 점수
 
-    임베더마다 코사인 분포가 달라 구간을 따로 둔다 (matching.similarity_pct와 같은 이유).
+    - 낱말이 실제로 겹치면(hits) 확실한 신호로 보고 크게 가산
+    - 겹침이 없으면 유사도가 아주 높을 때만 통과
+    - 임베더마다 코사인 분포가 달라 구간을 따로 둠 (matching.similarity_pct와 같은 이유)
     """
     if embeddings.provider() == "voyage":
-        lo, hi = 0.30, 0.65  # 실측 전의 추정 구간. Voyage 키를 붙인 뒤 분포를 보고 조정할 것.
+        lo, hi = 0.30, 0.65  # 실측 전의 추정 구간 (Voyage 키를 붙인 뒤 분포를 보고 조정할 것)
     else:
         # 로컬 해싱 임베딩 실측(데모 모임 6개 × 주민 13명): 무관 ≈ 0.03~0.14, 주제가 겹치면 0.15~0.32
         lo, hi = 0.08, 0.25
@@ -100,7 +103,7 @@ def score_of(cosine: float, hits: int) -> int:
 
 
 def event_dict(event: Event) -> dict[str, Any]:
-    """스레드·프롬프트에 넘기는 순수 데이터."""
+    """스레드·프롬프트에 넘기는 순수 데이터"""
     return {
         "id": event.id,
         "title": event.title,
@@ -115,7 +118,7 @@ def event_dict(event: Event) -> dict[str, Any]:
 
 
 def rank_users(db: Session, event: Event, exclude: set[str]) -> list[tuple[User, Rudolph, int, list[str]]]:
-    """모임 하나에 대해 온보딩을 마친 주민 전원의 점수를 매긴다 (높은 순)."""
+    """모임 하나에 대해 온보딩을 마친 주민 전원의 점수 산정 (높은 순)"""
     if event.embedding is None:
         return []
     cosine = (1 - Rudolph.self_vec.cosine_distance(event.embedding)).label("cosine")
@@ -136,7 +139,7 @@ def rank_users(db: Session, event: Event, exclude: set[str]) -> list[tuple[User,
 
 
 def rank_events(db: Session, me: User, my_rudolph: Rudolph, events: list[Event]) -> list[tuple[Event, int, list[str]]]:
-    """주인 한 명에 대해 모임 여러 개의 점수를 매긴다 (높은 순)."""
+    """주인 한 명에 대해 모임 여러 개의 점수 산정 (높은 순)"""
     if my_rudolph.self_vec is None or not events:
         return []
     cosine = (1 - Event.embedding.cosine_distance(my_rudolph.self_vec)).label("cosine")
@@ -202,7 +205,7 @@ def _event_block(event: dict[str, Any]) -> str:
 
 
 def write_reason(owner: Owner, event: dict[str, Any], hits: list[str]) -> tuple[str, Engine]:
-    """받는 주인의 루돌프가 쓰는 한 줄. ORM을 만지지 않으므로 스레드에서 불러도 된다."""
+    """받는 주인의 루돌프가 쓰는 한 줄 (ORM을 만지지 않아 스레드에서 호출 가능)"""
     if llm.enabled():
         prompt = (
             f"<새로 열린 모임>\n{_event_block(event)}\n</새로 열린 모임>\n\n"
@@ -219,7 +222,7 @@ def write_reason(owner: Owner, event: dict[str, Any], hits: list[str]) -> tuple[
 
 
 def write_reasons(jobs: list[tuple[Owner, dict[str, Any], list[str]]]) -> list[tuple[str, Engine]]:
-    """여러 주인에게 보낼 이유를 한꺼번에. Claude를 쓸 때만 최대 5개를 병렬로 부른다."""
+    """여러 주인에게 보낼 이유를 한꺼번에 작성 (Claude를 쓸 때만 최대 5개 병렬 호출)"""
     if not jobs:
         return []
     if not llm.enabled() or len(jobs) == 1:
@@ -253,7 +256,7 @@ PICKS_SCHEMA: dict[str, Any] = {
 def pick_events(
     owner: Owner, candidates: list[tuple[dict[str, Any], int, list[str]]], limit: int = MAX_SCOUT
 ) -> tuple[list[tuple[dict[str, Any], int, str]], Engine]:
-    """내 루돌프가 후보 모임 가운데 제안할 것을 고른다. → ([(모임, 점수, 이유)], 엔진)"""
+    """내 루돌프가 후보 모임 가운데 제안할 것을 선택 → ([(모임, 점수, 이유)], 엔진)"""
     if not candidates:
         return [], "mock"
     if llm.enabled():
@@ -294,10 +297,11 @@ def event_link(event_id: str) -> str:
 
 
 def push_suggestion(db: Session, user_id: str, event: dict[str, Any], score: int, reason: str, engine: Engine, source: str) -> bool:
-    """같은 (주인, 모임)에는 한 번만 제안한다. 새로 만들었으면 True."""
+    """같은 (주인, 모임)에는 한 번만 제안 (새로 만들었으면 True)"""
     # 탐색 요청이 동시에 두 번 들어와도(탭 두 개, 재시도) 확인→삽입이 겹치지 않도록
-    # 주인별로 트랜잭션이 끝날 때까지 잠근다. 이미 다른 요청이 이 주인에게 제안을 넣는 중이면
-    # 기다리지 않고 건너뛴다(교착 방지). 빠진 모임은 다음 탐색에서 다시 후보가 된다.
+    # - 주인별로 트랜잭션이 끝날 때까지 잠금
+    # - 다른 요청이 이미 이 주인에게 제안을 넣는 중이면 기다리지 않고 건너뜀 (교착 방지)
+    # - 빠진 모임은 다음 탐색에서 다시 후보
     locked = db.execute(
         sql_text("SELECT pg_try_advisory_xact_lock(hashtext(:key))"), {"key": f"event_suggestion:{user_id}"}
     ).scalar()
@@ -322,7 +326,7 @@ def push_joined(db: Session, event: Event, host: User, joiner: User, joined_coun
     if host.is_demo or host.id == joiner.id:
         return
     if notify.exists(db, host.id, "event_joined", {"event_id": event.id, "joiner_id": joiner.id}):
-        return  # 나갔다 다시 들어와도 호스트에게는 한 번만 알린다
+        return  # 나갔다 다시 들어와도 호스트에게는 한 번만 알림
     notify.push(
         db,
         host.id,
@@ -448,21 +452,21 @@ def joined_count(db: Session, event_id: str) -> int:
 
 
 def fan_out(db: Session, event: Event, host: User) -> tuple[int, list[str]]:
-    """새 모임을 주민들의 루돌프가 훑어본다. → (제안 알림을 받은 실사용자 수, 제안·자동 참가한 주민 id들)
+    """새 모임을 주민들의 루돌프가 탐색 → (제안 알림을 받은 실사용자 수, 제안·자동 참가한 주민 id들)
 
     - 실사용자 상위 5명(점수 MIN_SCORE 이상)에게 제안 알림
-    - 데모 주민 상위 3명은 알아서 참가 (자리를 다 채우지는 않는다)
+    - 데모 주민 상위 3명은 자동 참가 (자리를 다 채우지는 않음)
     """
     ranked = [row for row in rank_users(db, event, exclude={host.id}) if row[2] >= MIN_SCORE]
     real = [row for row in ranked if not row[0].is_demo][:MAX_SUGGEST_REAL]
-    free_for_demo = max(0, event.capacity - 1 - 1)  # 호스트 자리 + 사람이 들어올 자리 하나는 남긴다
+    free_for_demo = max(0, event.capacity - 1 - 1)  # 호스트 자리 + 사람이 들어올 자리 하나는 남김
     demo = [row for row in ranked if row[0].is_demo][: min(MAX_AUTOJOIN_DEMO, free_for_demo)]
 
     info = event_dict(event)
     jobs = [(owner_card(user, rudolph), info, hits) for user, rudolph, _score, hits in real]
     targets = [(user.id, score) for user, _rudolph, score, _hits in real]
     demo_users = [user for user, _rudolph, _score, _hits in demo]
-    db.commit()  # LLM 호출 동안 트랜잭션을 열어 두지 않는다
+    db.commit()  # LLM 호출 동안 트랜잭션을 열어 두지 않음
 
     reasons = write_reasons(jobs)
 

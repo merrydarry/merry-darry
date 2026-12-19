@@ -43,8 +43,8 @@ export default function Home() {
   const qc = useQueryClient()
   const [selected, setSelected] = useState<PublicRudolph | null>(null)
 
-  // 예전 형식이거나 프로필·자료가 바뀐 뒤의 브리핑은 서버가 stale로 알려 준다.
-  // 그런 브리핑은 보여 주지 않고, 지금 프로필만 보고 다시 쓴 것을 한 번 받아 온다.
+  // - 예전 형식이거나 프로필·자료가 바뀐 뒤의 브리핑은 서버가 stale로 표시
+  // - 그런 브리핑은 보여 주지 않고, 현재 프로필만으로 다시 쓴 것을 한 번 요청
   const staleBriefing = !!me?.onboarded && !!me.rudolph.briefing?.stale
   const refreshingBriefing = useRef(false)
   const [briefingFailed, setBriefingFailed] = useState(false)
@@ -75,7 +75,7 @@ export default function Home() {
     },
     onSuccess: (res) => {
       qc.invalidateQueries({ queryKey: ['meetings'] })
-      // 이미 진행 중인 미팅이 있으면 후보 목록 없이 그 미팅만 돌아옵니다 → 바로 입장
+      // 이미 진행 중인 미팅이 있으면 후보 목록 없이 그 미팅만 반환됨 → 바로 입장
       if (res.candidates.length === 0) {
         navigate(`/meetings/${res.meeting.id}`)
         return

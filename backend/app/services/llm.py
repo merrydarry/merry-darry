@@ -1,9 +1,10 @@
-"""Claude Messages API 래퍼.
+"""Claude Messages API 래퍼
 
-- zero-arg `anthropic.Anthropic()` (ANTHROPIC_API_KEY · ANTHROPIC_AUTH_TOKEN · `ant auth login` 프로필 순으로 인증).
-- thinking/temperature/prefill은 보내지 않는다. 깊이는 `output_config.effort`로만 조절.
-- 지원 모델이면 서버 사이드 refusal fallback(`fallbacks="default"`)을 켠다.
-- 실패는 전부 `LLMError`로 바꿔 올린다. 호출부(agent.py · assistant.py · events.py)가 대본(mock) 엔진으로 폴백한다.
+- zero-arg `anthropic.Anthropic()` (ANTHROPIC_API_KEY · ANTHROPIC_AUTH_TOKEN · `ant auth login` 프로필 순으로 인증)
+- thinking/temperature/prefill은 보내지 않음, 깊이는 `output_config.effort`로만 조절
+- 지원 모델이면 서버 사이드 refusal fallback(`fallbacks="default"`) 사용
+- 실패는 전부 `LLMError`로 변환
+- 호출부(agent.py · assistant.py · events.py)가 대본(mock) 엔진으로 폴백
 """
 from __future__ import annotations
 
@@ -48,20 +49,20 @@ def _get_client() -> anthropic.Anthropic:
     if _client is None:
         with _client_lock:
             if _client is None:
-                # 서버리스 요청 수명 안에 끝나도록 SDK 기본(10분)보다 짧게 잡는다.
+                # 서버리스 요청 수명 안에 끝나도록 SDK 기본(10분)보다 짧게 설정
                 _client = anthropic.Anthropic(timeout=90.0, max_retries=1)
     return _client
 
 
 def _create(**kwargs: Any) -> Any:
-    """Messages 요청 한 번. 지원 모델이면 refusal fallback을 붙인 beta 엔드포인트를 쓴다."""
+    """Messages 요청 한 번 (지원 모델이면 refusal fallback을 붙인 beta 엔드포인트 사용)"""
     global _fallbacks_enabled
     client = _get_client()
     if _fallbacks_enabled and settings.claude_model in FALLBACK_MODELS:
         try:
             return client.beta.messages.create(betas=[FALLBACK_BETA], fallbacks="default", **kwargs)
         except anthropic.BadRequestError as exc:
-            # beta 파라미터가 이 계정/플랫폼에서 거부되면 일반 엔드포인트로 한 번 재시도하고, 이후로는 끈다.
+            # beta 파라미터가 이 계정/플랫폼에서 거부되면 일반 엔드포인트로 한 번 재시도, 이후로는 비활성화
             log.warning("fallbacks beta rejected (%s); retrying without it and disabling for this process", exc)
             _fallbacks_enabled = False
     return client.messages.create(**kwargs)
@@ -87,7 +88,7 @@ def _request(**kwargs: Any) -> Any:
     except anthropic.AnthropicError as exc:
         raise LLMError("sdk", str(exc)) from exc
     except TypeError as exc:
-        # 자격 증명이 전혀 없으면 SDK가 요청 시점에 TypeError를 던진다.
+        # 자격 증명이 전혀 없으면 SDK가 요청 시점에 TypeError 발생
         raise LLMError("credentials", str(exc)) from exc
 
 
@@ -150,11 +151,12 @@ def complete_with_tool(
     effort: str = "low",
     max_tokens: int = 4000,
 ) -> tuple[str, list[dict[str, Any]]]:
-    """클라이언트 도구 하나를 쥐여 주고 한 번만 호출한다 → (텍스트, 도구 호출 입력 목록).
+    """클라이언트 도구 하나를 쥐여 주고 한 번만 호출 → (텍스트, 도구 호출 입력 목록)
 
-    - `tool_choice`는 auto만 쓴다 (도구를 부를지 말지는 모델이 정한다).
-    - `strict: true`라 도구 입력은 input_schema를 그대로 따른다.
-    - tool_result를 돌려주는 두 번째 호출은 하지 않는다. 도구 호출은 '제안'일 뿐이고 실행은 주인의 승인 뒤에 서버가 한다.
+    - `tool_choice`는 auto만 사용 (도구를 부를지 말지는 모델이 결정)
+    - `strict: true`라 도구 입력은 input_schema를 그대로 따름
+    - tool_result를 돌려주는 두 번째 호출은 없음
+    - 도구 호출은 '제안'일 뿐, 실행은 주인의 승인 뒤에 서버가 수행
     """
     response = _request(
         model=settings.claude_model,
@@ -168,7 +170,7 @@ def complete_with_tool(
     if response.stop_reason == "refusal":
         raise LLMError("refusal", "모델이 응답을 거절했습니다")
     if response.stop_reason == "max_tokens":
-        # 도구 입력(JSON)이 중간에 잘렸을 수 있어 통째로 버린다.
+        # 도구 입력(JSON)이 중간에 잘렸을 수 있어 통째로 폐기
         raise LLMError("max_tokens", "응답이 max_tokens에서 잘렸습니다")
     text = "\n".join(_text_blocks(response)).strip()
     calls = [

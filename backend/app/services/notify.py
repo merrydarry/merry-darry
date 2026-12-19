@@ -1,4 +1,4 @@
-"""서비스 안 알림(종 모양). 메일과 달리 외부로 나가지 않고 notifications 테이블에만 쌓인다."""
+"""서비스 안 알림(종 모양) — 메일과 달리 외부로 나가지 않고 notifications 테이블에만 저장"""
 from __future__ import annotations
 
 from typing import Any, Iterable, Optional
@@ -33,7 +33,7 @@ def push(
 
 
 def exists(db: Session, user_id: str, kind: str, data: dict[str, str]) -> bool:
-    """같은 (받는 사람, 종류, data의 키·값)의 알림이 이미 있는지. 중복 제안/중복 알림 방지용."""
+    """같은 (받는 사람, 종류, data의 키·값)의 알림이 이미 있는지 여부 (중복 제안/중복 알림 방지용)"""
     stmt = select(Notification.id).where(Notification.user_id == user_id, Notification.kind == kind)
     for key, value in data.items():
         stmt = stmt.where(Notification.data[key].astext == value)
@@ -91,7 +91,7 @@ def mark_read(db: Session, user_id: str, ids: Optional[Iterable[str]] = None) ->
 
 
 def _sides(db: Session, match: Match) -> list[tuple[User, Rudolph, User, Rudolph]]:
-    """(받는 사람, 그 사람의 루돌프, 상대, 상대의 루돌프) — 데모 주민은 알림을 받지 않는다."""
+    """(받는 사람, 그 사람의 루돌프, 상대, 상대의 루돌프) — 데모 주민은 알림 대상에서 제외"""
     pairs = load_pairs(db, [match.a_user_id, match.b_user_id])
     if len(pairs) < 2:
         return []
@@ -117,7 +117,7 @@ def match_created(db: Session, match: Match) -> None:
 
 
 def match_resolved(db: Session, match: Match) -> None:
-    """pending → connected/declined로 넘어간 직후에 한 번 부른다."""
+    """pending → connected/declined로 넘어간 직후에 한 번 호출"""
     if match.status == "connected":
         for owner, _, partner, _ in _sides(db, match):
             if exists(db, owner.id, "match_connected", {"match_id": match.id}):
@@ -135,7 +135,7 @@ def match_resolved(db: Session, match: Match) -> None:
     elif match.status == "declined":
         decisions = {match.a_user_id: match.a_decision, match.b_user_id: match.b_decision}
         for owner, rudolph, partner, _ in _sides(db, match):
-            if decisions.get(owner.id) == "declined":  # 거절한 본인에게는 알리지 않는다
+            if decisions.get(owner.id) == "declined":  # 거절한 본인에게는 알리지 않음
                 continue
             if exists(db, owner.id, "match_declined", {"match_id": match.id}):
                 continue
