@@ -1,0 +1,134 @@
+# 검사 → 배포 파이프라인
+# - PR · main push: 백엔드 점검(Postgres + pgvector), 프런트엔드 타입 검사·빌드
+# - main push · 수동 실행: 검사가 모두 통과한 경우에만 Vercel 프로덕션 배포
+# - 필요한 저장소 시크릿: VERCEL_TOKEN · VERCEL_ORG_ID · VERCEL_PROJECT_ID (README의 "자동 배포" 참고)
+name: CI/CD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  # PR은 새 커밋이 오면 이전 실행 취소, main은 끝까지 실행
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  backend:
+    name: 백엔드 점검
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      # docker-compose.yml과 같은 이미지·계정
+      db:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_DB: merrydarry
+          POSTGRES_USER: merrydarry
+          POSTGRES_PASSWORD: merrydarry
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U merrydarry -d merrydarry"
+          --health-interval 3s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgresql://merrydarry:merrydarry@localhost:5432/merrydarry
+      # 외부 호출 없이 대본 엔진으로만 실행 (API 키·메일 설정 불필요)
+      LLM_MODE: mock
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: 의존성 설치
+        run: pip install -r requirements.txt
+      - name: 문법 · 임포트 확인
+        run: |
+          python -m compileall -q backend api scripts tests
+          python -c "import api.index"
+      - name: 연락처·대화 잠금 점검
+        run: python tests/check_match_gate.py
+      - name: 지어내기 차단 점검
+        run: python tests/check_grounding.py
+
+  frontend:
+    name: 프런트엔드 빌드
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: 의존성 설치
+        run: npm ci
+      # tsc --noEmit && vite build
+      - name: 타입 검사 · 빌드
+        run: npm run build
+
+  deploy:
+    name: Vercel 프로덕션 배포
+    needs: [backend, frontend]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      # 프로덕션 배포는 한 번에 하나씩, 진행 중인 배포는 취소하지 않음
+      group: vercel-production
+      cancel-in-progress: false
+    env:
+      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+      PRODUCTION_URL: https://merrydarry.vercel.app
+    steps:
+      # 시크릿이 없으면 실패 대신 경고만 남기고 건너뜀
+      - name: 배포 설정 확인
+        id: ready
+        run: |
+          if [ -z "$VERCEL_TOKEN" ] || [ -z "$VERCEL_ORG_ID" ] || [ -z "$VERCEL_PROJECT_ID" ]; then
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+            echo "::warning title=배포 건너뜀::저장소 시크릿 VERCEL_TOKEN · VERCEL_ORG_ID · VERCEL_PROJECT_ID 가 모두 있어야 배포됩니다."
+            echo "배포 건너뜀: Vercel 시크릿 미등록" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v6
+        if: steps.ready.outputs.ok == 'true'
+      - uses: actions/setup-node@v6
+        if: steps.ready.outputs.ok == 'true'
+        with:
+          node-version: 22
+      # 소스를 올리고 Vercel에서 빌드 (vercel.json 설정 그대로, 환경 변수는 Vercel 프로젝트 값 사용)
+      - name: 배포
+        if: steps.ready.outputs.ok == 'true'
+        run: |
+          url=$(npx --yes vercel@latest deploy --prod --yes --token "$VERCEL_TOKEN")
+          echo "배포 완료: $url → $PRODUCTION_URL" >> "$GITHUB_STEP_SUMMARY"
+      # 새 배포가 DB까지 붙어 응답하는지 확인
+      - name: 배포 확인 (/api/health)
+        if: steps.ready.outputs.ok == 'true'
+        run: |
+          for attempt in 1 2 3 4 5 6; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' "$PRODUCTION_URL/api/health" || true)
+            if [ "$code" = "200" ]; then
+              echo "health 200 (시도 $attempt)"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error title=배포 확인 실패::$PRODUCTION_URL/api/health 응답 코드 $code"
+          exit 1

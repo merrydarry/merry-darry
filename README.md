@@ -99,7 +99,33 @@ Claude 데스크톱 앱에서는 `.claude/launch.json`의 `api` · `web` 구성�
 
 ## Vercel 배포
 
-CLI로 올립니다 (Git 저장소 연결 없이도 됩니다). `vercel.json`이 프론트 빌드와 `/api/*` → `api/index.py` 라우팅을 잡습니다.
+### 자동 배포 (GitHub Actions)
+
+`main`에 push하면 [.github/workflows/ci.yml](.github/workflows/ci.yml)이 검사를 돌리고, 모두 통과했을 때만 Vercel 프로덕션에 배포합니다. PR에서는 검사만 돕니다.
+
+| 단계 | 내용 |
+|---|---|
+| 백엔드 점검 | Postgres + pgvector 컨테이너를 띄우고 `tests/check_match_gate.py`(연락처·대화 잠금), `tests/check_grounding.py`(지어내기 차단) 실행. 대본 엔진만 쓰므로 API 키가 필요 없습니다. |
+| 프런트엔드 빌드 | `npm ci` → `npm run build` (타입 검사 포함) |
+| 배포 | `vercel deploy --prod` 후 `/api/health`가 200인지 확인 |
+
+저장소 시크릿 세 개가 필요합니다 (Settings → Secrets and variables → Actions). 없으면 배포 단계만 경고를 남기고 건너뜁니다.
+
+- `VERCEL_TOKEN` — https://vercel.com/account/tokens 에서 발급
+- `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` — `npx vercel link` 후 생기는 `.vercel/project.json`의 `orgId`, `projectId`
+
+Vercel의 GitHub 연동 대신 Actions를 쓰는 이유: Hobby 요금제는 GitHub 조직 소유의 비공개 저장소를 연결할 수 없고, 검사를 통과한 커밋만 배포하기 위해서입니다.
+
+점검 스크립트는 로컬에서도 돌릴 수 있습니다 (DB 컨테이너가 떠 있어야 하고, 점검용 계정은 끝나면 지웁니다).
+
+```bash
+python tests/check_match_gate.py
+python tests/check_grounding.py
+```
+
+### 처음 한 번 (수동 설정)
+
+CLI로 프로젝트를 만들고 환경 변수를 넣습니다. `vercel.json`이 프론트 빌드와 `/api/*` → `api/index.py` 라우팅을 잡습니다.
 
 ```bash
 npx vercel login                      # 1. 로그인

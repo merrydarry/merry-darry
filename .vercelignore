@@ -15,3 +15,5 @@ frontend/dist/
 *.log
 docker-compose.yml
 scripts/
+tests/
+.github/
