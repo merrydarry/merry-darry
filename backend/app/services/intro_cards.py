@@ -311,7 +311,7 @@ def remove(db: Session, user: User, card: IntroCard) -> None:
         .where(EventParticipant.user_id == user.id, EventParticipant.card_id == card.id)
         .values(card_id=None)
     )
-    db.delete(card)  # 기억 조각과 사진은 FK ON DELETE CASCADE로 함께 삭제
+    db.delete(card)  # 기억 조각·사진·이 소개서에 올린 자료는 FK ON DELETE CASCADE로 함께 삭제
     db.flush()
 
 

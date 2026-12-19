@@ -65,6 +65,10 @@ class Document(Base):
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    # 값이 있으면 그 소개서 전용 자료, 없으면 모든 소개서가 함께 참고하는 공통 자료
+    card_id: Mapped[Optional[str]] = mapped_column(
+        String(36), ForeignKey("intro_cards.id", ondelete="CASCADE"), nullable=True, index=True
+    )
     filename: Mapped[str] = mapped_column(String(255))
     chars: Mapped[int] = mapped_column(Integer, default=0)
     chunks: Mapped[int] = mapped_column(Integer, default=0)
