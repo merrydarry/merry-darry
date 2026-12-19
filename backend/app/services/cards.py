@@ -11,7 +11,7 @@ from ..profile import normalise_profile
 
 # - 브리핑 형식 버전
 # - 2부터: 주인이 입력한 내용에 근거가 있는 항목만 포함, 근거 프로필 지문(basis)을 함께 기록
-BRIEFING_VERSION = 2
+BRIEFING_VERSION = 3
 
 
 def profile_basis(nickname: str, gender: str, profile: dict[str, Any]) -> str:
