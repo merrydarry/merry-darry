@@ -168,11 +168,13 @@ export default function Home() {
             </div>
           )}
 
-          <dl className="mt-8 grid max-w-md grid-cols-3 gap-3">
+          {/* 개인 인사말 아래라 내 기록으로 읽히지 않도록 마을 전체 통계임을 밝힘 (내 기록은 내 루돌프 화면 '업무 현황') */}
+          <p className="label-mono mt-8 text-frost-dim">루돌프 마을 전체 현황</p>
+          <dl className="mt-2.5 grid max-w-md grid-cols-3 gap-3">
             {[
               ['마을 주민', village.data?.stats.residents],
-              ['누적 소개팅', village.data?.stats.meetings],
-              ['성사된 매칭', village.data?.stats.matches],
+              ['마을 누적 소개팅', village.data?.stats.meetings],
+              ['마을 성사 매칭', village.data?.stats.matches],
             ].map(([label, value]) => (
               <div key={label as string} className="rounded-2xl border border-white/10 bg-white/[0.04] px-3.5 py-3">
                 <dt className="text-[11.5px] font-medium text-frost-dim">{label}</dt>
