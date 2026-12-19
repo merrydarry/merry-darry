@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Camera, Check, FilePlus2, Lightbulb, PencilLine, Plus, RotateCcw, Sparkles, Trash2, X } from 'lucide-react'
+import { Camera, Check, FilePlus2, FileText, FileUp, Lightbulb, PencilLine, Plus, RotateCcw, Sparkles, Trash2, X } from 'lucide-react'
 import { api, ApiError } from '../lib/api'
-import type { IntroCard, Me } from '../lib/api'
+import type { DocumentInfo, IntroCard, Me } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { shrinkImage } from '../lib/image'
 import {
-  CARD_TITLE_EXAMPLES, HOBBY_EXAMPLES, HOBBY_PLACEHOLDER, INTRO_EXAMPLES, MAX_CARDS, VALUE_EXAMPLES, VALUE_PLACEHOLDER,
+  CARD_TITLE_EXAMPLES, HOBBY_EXAMPLES, HOBBY_PLACEHOLDER, INTRO_EXAMPLES, MAX_CARD_DOCUMENTS, MAX_CARDS, MAX_DOCUMENTS,
+  VALUE_EXAMPLES, VALUE_PLACEHOLDER,
 } from '../lib/options'
 import Modal from './Modal'
 import Portrait from './Portrait'
@@ -23,6 +24,8 @@ export const cardLabel = (title: string) => (title.endsWith('소개서') ? title
 function CardSummary({ card, me, tone }: { card: IntroCard; me: Me; tone: 'dark' | 'paper' }) {
   const paper = tone === 'paper'
   const points = [...card.hobbies, ...card.values]
+  // 기본 소개서는 프로필과 같은 소개서라 공통 자료가 곧 이 소개서의 자료
+  const attached = card.is_default ? me.documents.length : card.documents.length
   return (
     <>
       <span className={cx('h-[68px] w-[54px] shrink-0 overflow-hidden rounded-xl ring-1', paper ? 'bg-[#efe6d3] ring-ink/10' : 'bg-night-700 ring-white/15')}>
@@ -44,6 +47,12 @@ function CardSummary({ card, me, tone }: { card: IntroCard; me: Me; tone: 'dark'
           <span className={cx('mt-1 block truncate text-[11.5px]', paper ? 'text-ink-soft/80' : 'text-frost-dim')}>
             {points.slice(0, 4).map((p) => `#${p}`).join(' ')}
             {points.length > 4 && ` +${points.length - 4}`}
+          </span>
+        )}
+        {attached > 0 && (
+          <span className={cx('mt-1 flex items-center gap-1 text-[11.5px]', paper ? 'text-ink-soft/80' : 'text-frost-dim')}>
+            <FileText className="size-3 shrink-0" />
+            {card.is_default ? '공통 자료' : '자료'} {attached}건
           </span>
         )}
       </span>
@@ -125,7 +134,7 @@ export function IntroCardsPanel({ footer }: { footer?: ReactNode }) {
  * - 사진을 따로 올리지 않은 소개서는 기본(프로필) 사진 사용
  */
 export function CardEditor({
-  card, onClose, onSaved,
+  card: initial, onClose, onSaved,
 }: {
   card?: IntroCard
   onClose: () => void
@@ -133,12 +142,17 @@ export function CardEditor({
   onSaved?: (cardId: string) => void
 }) {
   const { me, setMe } = useAuth()
+  // 새 소개서를 만들었지만 자료 일부를 올리지 못한 경우: 창을 닫지 않고 방금 만든 소개서를 이어서 고침
+  const [created, setCreated] = useState<IntroCard>()
+  const card = initial ?? created
+  /** 새 소개서에 함께 올릴 자료 (소개서를 만든 직후 올림) */
+  const [staged, setStaged] = useState<File[]>([])
   const [title, setTitle] = useState(card?.title ?? '')
   const [intro, setIntro] = useState(card?.intro ?? '')
   const [hobbies, setHobbies] = useState<string[]>(card?.hobbies ?? [])
   const [values, setValues] = useState<string[]>(card?.values ?? [])
   const [photo, setPhoto] = useState<Blob | null>(null)
-  const [busy, setBusy] = useState<'' | 'save' | 'photo' | 'delete'>('')
+  const [busy, setBusy] = useState<'' | 'save' | 'photo' | 'delete' | 'doc'>('')
   const [error, setError] = useState('')
   const [confirmDelete, setConfirmDelete] = useState(false)
   const input = useRef<HTMLInputElement>(null)
@@ -183,6 +197,38 @@ export function CardEditor({
     }
   }
 
+  const docs: DocumentInfo[] = live ? (live.is_default ? me?.documents ?? [] : live.documents) : []
+  const docLimit = live?.is_default ? MAX_DOCUMENTS : MAX_CARD_DOCUMENTS
+
+  const addDocument = async (file?: File | null) => {
+    if (!file) return
+    setError('')
+    if (!/\.(pdf|txt|md|markdown)$/i.test(file.name)) return setError('PDF, TXT, MD 파일만 올릴 수 있습니다.')
+    if (file.size > 4 * 1024 * 1024) return setError('4MB 이하 파일만 올릴 수 있습니다.')
+    if (docs.length + staged.length >= docLimit) return setError(`자료는 최대 ${docLimit}개까지 올릴 수 있습니다.`)
+    if (!card) return setStaged((files) => [...files, file])
+    setBusy('doc')
+    try {
+      setMe(await api.uploadCardDocument(card.id, file))
+    } catch (e) {
+      setError(messageOf(e, '자료를 올리지 못했습니다.'))
+    } finally {
+      setBusy('')
+    }
+  }
+
+  const removeDocument = async (id: string) => {
+    setError('')
+    setBusy('doc')
+    try {
+      setMe(await api.deleteDocument(id))
+    } catch (e) {
+      setError(messageOf(e, '자료를 지우지 못했습니다.'))
+    } finally {
+      setBusy('')
+    }
+  }
+
   const save = async () => {
     const name = title.trim()
     if (!name) return setError('소개서 이름을 적어 주세요. 예: 러닝 모임용')
@@ -200,8 +246,29 @@ export function CardEditor({
           /* 소개서는 만들어졌으므로 사진만 나중에 다시 올리면 됨 */
         }
       }
+      // 새 소개서에 골라 둔 자료를 차례로 올림 (실패한 파일은 남겨 두고 이유를 안내)
+      const failed: File[] = []
+      let reason = ''
+      if (!card && saved) {
+        for (const file of staged) {
+          try {
+            next = await api.uploadCardDocument(saved.id, file)
+          } catch (e) {
+            failed.push(file)
+            reason = messageOf(e, '자료를 올리지 못했습니다.')
+          }
+        }
+      }
       setMe(next)
       if (saved) onSaved?.(saved.id)
+      if (failed.length && saved) {
+        setCreated(next.cards.find((c) => c.id === saved.id) ?? saved)
+        setStaged([])
+        setPhoto(null)
+        setError(`소개서는 만들었습니다. 다만 ‘${failed.map((f) => f.name).join(', ')}’은(는) 올리지 못했습니다. ${reason}`)
+        setBusy('')
+        return
+      }
       onClose()
     } catch (e) {
       setError(messageOf(e, '저장하지 못했습니다.'))
@@ -347,6 +414,19 @@ export function CardEditor({
           examples={[...(me?.profile.values ?? []), ...VALUE_EXAMPLES].filter((x, i, all) => all.indexOf(x) === i).slice(0, 8)}
           hint="비워 두어도 괜찮아요."
         />
+
+        <CardDocuments
+          isDefault={!!live?.is_default}
+          shared={live?.is_default ? 0 : me?.documents.length ?? 0}
+          docs={docs}
+          staged={staged}
+          limit={docLimit}
+          busy={busy === 'doc'}
+          disabled={!!busy}
+          onAdd={addDocument}
+          onRemove={removeDocument}
+          onUnstage={(index) => setStaged((files) => files.filter((_, i) => i !== index))}
+        />
       </div>
 
       <footer className="space-y-3 border-t border-white/[0.07] bg-night-950/50 px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4 sm:px-7">
@@ -379,6 +459,110 @@ export function CardEditor({
         )}
       </footer>
     </Modal>
+  )
+}
+
+/* ── 소개서에 붙이는 자료 ───────────────────────────── */
+
+/**
+ * - 기본 소개서: 공통 자료 (모든 소개서가 함께 참고)
+ * - 그 밖의 소개서: 이 소개서를 들고 간 자리에서만 루돌프가 꺼내 쓰는 자료
+ * - staged: 아직 만들지 않은 소개서에 골라 둔 파일 (소개서를 만들 때 함께 올림)
+ */
+function CardDocuments({
+  isDefault, shared, docs, staged, limit, busy, disabled, onAdd, onRemove, onUnstage,
+}: {
+  isDefault: boolean
+  /** 함께 참고하는 공통 자료 수 (기본 소개서가 아닐 때만 안내) */
+  shared: number
+  docs: DocumentInfo[]
+  staged: File[]
+  limit: number
+  busy: boolean
+  disabled: boolean
+  onAdd: (file?: File | null) => void
+  onRemove: (id: string) => void
+  onUnstage: (index: number) => void
+}) {
+  const input = useRef<HTMLInputElement>(null)
+  const [over, setOver] = useState(false)
+  const full = docs.length + staged.length >= limit
+  const pick = (file?: File | null) => {
+    onAdd(file)
+    if (input.current) input.current.value = ''
+  }
+
+  return (
+    <div>
+      <p className="mb-1 flex items-baseline justify-between text-sm font-semibold text-snow">
+        참고 자료 <span className="text-xs font-normal text-frost-dim">선택 · PDF, TXT, MD · 최대 4MB · {limit}개까지</span>
+      </p>
+      <p className="mb-2.5 text-[12.5px] leading-relaxed text-frost-dim">
+        {isDefault
+          ? '포트폴리오나 자기소개 글을 올려 주세요. 기본 소개서의 자료는 모든 소개서가 함께 참고합니다.'
+          : '이 자리에 맞는 자료를 올려 주세요. 러닝 모임이라면 대회 기록, 스터디라면 포트폴리오처럼요. 이 소개서를 들고 간 자리에서만 루돌프가 꺼내 씁니다.'}
+        {!isDefault && shared > 0 && ` 공통 자료 ${shared}건도 함께 참고합니다.`}
+      </p>
+      <button
+        type="button"
+        onClick={() => input.current?.click()}
+        onDragOver={(e) => {
+          e.preventDefault()
+          setOver(true)
+        }}
+        onDragLeave={() => setOver(false)}
+        onDrop={(e) => {
+          e.preventDefault()
+          setOver(false)
+          pick(e.dataTransfer.files?.[0])
+        }}
+        disabled={disabled || full}
+        className={cx(
+          'flex w-full items-center gap-3.5 rounded-2xl border border-dashed px-4 py-3.5 text-left transition-colors disabled:opacity-50',
+          over ? 'border-gold bg-gold/10' : 'border-white/20 bg-white/[0.03] hover:border-white/40',
+        )}
+      >
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-white/[0.07] text-gold">
+          <FileUp className={cx('size-5', busy && 'animate-bounce')} />
+        </span>
+        <span>
+          <span className="block text-sm font-semibold text-snow">
+            {busy ? '루돌프가 읽는 중…' : full ? `자료는 ${limit}개까지 올릴 수 있어요` : '파일을 끌어다 놓거나 눌러서 올리기'}
+          </span>
+          <span className="mt-0.5 block text-[12.5px] text-frost-dim">루돌프만 읽고, 파일이 상대에게 전달되지는 않습니다.</span>
+        </span>
+      </button>
+      <input ref={input} type="file" accept=".pdf,.txt,.md,application/pdf,text/plain,text/markdown" hidden onChange={(e) => pick(e.target.files?.[0])} />
+
+      {(docs.length > 0 || staged.length > 0) && (
+        <ul className="mt-3 space-y-2">
+          {docs.map((d) => (
+            <li key={d.id} className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-2.5">
+              <span className="min-w-0">
+                <span className="block truncate text-[13.5px] font-semibold text-snow">{d.filename}</span>
+                <span className="text-[12px] text-frost-dim">
+                  기억 조각 {d.chunks}개 · {d.chars.toLocaleString()}자
+                </span>
+              </span>
+              <button type="button" onClick={() => onRemove(d.id)} disabled={disabled} aria-label={`${d.filename} 삭제`} className="rounded-lg p-2 text-frost-dim hover:bg-white/10 hover:text-nose-soft disabled:opacity-40">
+                <Trash2 className="size-4" />
+              </button>
+            </li>
+          ))}
+          {staged.map((file, index) => (
+            <li key={`${file.name}-${index}`} className="flex items-center justify-between gap-3 rounded-xl border border-dashed border-gold/40 bg-gold/[0.06] px-3.5 py-2.5">
+              <span className="min-w-0">
+                <span className="block truncate text-[13.5px] font-semibold text-snow">{file.name}</span>
+                <span className="text-[12px] text-frost-dim">소개서를 만들 때 함께 올립니다</span>
+              </span>
+              <button type="button" onClick={() => onUnstage(index)} disabled={disabled} aria-label={`${file.name} 빼기`} className="rounded-lg p-2 text-frost-dim hover:bg-white/10 hover:text-nose-soft disabled:opacity-40">
+                <X className="size-4" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   )
 }
 

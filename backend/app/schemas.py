@@ -48,3 +48,9 @@ class CardPick(BaseModel):
     """소개팅 출근 · 모임 참여 때 들려 보낼 자기소개서 (없으면 기본 소개서)"""
 
     card_id: Optional[str] = Field(default=None, max_length=36)
+
+
+class ScoutIn(CardPick):
+    """소개팅 출근 (instant: 시연 모드, 미팅을 바로 마치고 매칭 메일 발송)"""
+
+    instant: bool = False

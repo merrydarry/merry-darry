@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from ..db import get_db
 from ..deps import current_user
 from ..models import Match, Meeting, Photo, Rudolph, User
-from ..schemas import CardPick
+from ..schemas import ScoutIn
 from ..security import read_session
 from ..serializers import busy_user_ids, get_rudolph, meeting_out, public_rudolph
 from ..services import intro_cards, matching
@@ -50,11 +50,12 @@ def village(authorization: Optional[str] = Header(default=None), db: Session = D
 
 
 @router.post("/scout")
-def scout(body: Optional[CardPick] = None, user: User = Depends(current_user), db: Session = Depends(get_db)):
+def scout(body: Optional[ScoutIn] = None, user: User = Depends(current_user), db: Session = Depends(get_db)):
     """내 루돌프 출근: 고른 자기소개서를 들고, pgvector로 후보를 찾아 1순위와 미팅 개설
 
     - card_id가 없으면 기본 소개서
     - 고른 소개서로만 상대 루돌프와 대화하고 궁합 계산
+    - instant(시연 모드): 데모 주민과의 미팅을 이 요청 안에서 마치고 매칭 메일까지 발송
     """
     if not user.onboarded:
         raise HTTPException(status_code=400, detail="루돌프가 아직 주인님을 파악하지 못했습니다. 프로필과 브리핑을 먼저 완료해 주세요.")
@@ -67,7 +68,16 @@ def scout(body: Optional[CardPick] = None, user: User = Depends(current_user), d
 
     rudolph = get_rudolph(db, user)
     card = intro_cards.resolve(db, user, body.card_id if body is not None else None)
-    candidates = matching.find_candidates(db, user, rudolph, limit=3, card=card)
+    instant = body is not None and body.instant
+    if instant:
+        found = matching.find_instant_partner(db, user, rudolph, card=card)
+        if found is None:
+            raise HTTPException(
+                status_code=400, detail="시연 모드로 만날 데모 주민이 없습니다. 시연 모드를 끄고 출근시켜 주세요."
+            )
+        candidates = [found]
+    else:
+        candidates = matching.find_candidates(db, user, rudolph, limit=3, card=card)
     if not candidates:
         raise HTTPException(
             status_code=404,
@@ -75,6 +85,8 @@ def scout(body: Optional[CardPick] = None, user: User = Depends(current_user), d
         )
     partner, _partner_rudolph, similarity = candidates[0]
     meeting = matching.create_meeting(db, user, partner, similarity, card=card)
+    if instant:
+        matching.run_instant(db, meeting)
     db.commit()
 
     busy = busy_user_ids(db)

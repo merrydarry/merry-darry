@@ -1,9 +1,11 @@
-"""자기소개서·사진 공개 시점·대화방 나가기 점검
+"""자기소개서·사진 공개 시점·대화방 나가기·소개서별 자료·시연 모드 점검
 
 - 자기소개서 여러 장: 온보딩으로 첫 장 생성, 추가·수정·삭제, 프로필과의 동기화
 - 골라 보내기: 소개팅은 고른 소개서로만 대화, 모임은 참가자끼리만 고른 소개서 공개, 루돌프의 추천
 - 사진: 소개팅은 둘 다 수락한 뒤, 모임은 참여한 뒤에만 공개
 - 대화방 나가기: 성사된 매칭을 종료하면 연락처·사진·대화가 다시 잠김
+- 소개서마다 올리는 자료: 그 소개서를 들고 간 자리에서만 검색, 브리핑은 공통 자료만 사용
+- 시연 모드: 출근 요청 한 번으로 데모 주민과의 미팅을 마치고 매칭 메일 기록
 - 서버 없이 앱을 직접 호출 (TestClient), 메일·Claude 호출 없음
 - 실행: python tests/check_intro_cards.py
 """
@@ -16,8 +18,8 @@ from datetime import datetime, timedelta, timezone
 from harness import Checker, SessionLocal, TestClient, app
 from sqlalchemy import select, text
 
-from backend.app.models import IntroCard, Match, MemoryChunk, Notification, User, utcnow
-from backend.app.services import assistant, matching, mock, notify
+from backend.app.models import Document, IntroCard, Match, Meeting, MemoryChunk, Notification, Outbox, User, utcnow
+from backend.app.services import assistant, matching, memory, mock, notify
 from backend.app.services.cards import owner_card
 from backend.app.serializers import get_rudolph
 
@@ -102,6 +104,7 @@ with TestClient(app) as c:
     wanted = {
         ("meetings", "a_card_id"), ("meetings", "a_card_title"), ("meetings", "b_card_id"), ("meetings", "b_card_title"),
         ("matches", "ended_by"), ("matches", "ended_at"), ("event_participants", "card_id"), ("memory_chunks", "card_id"),
+        ("documents", "card_id"),
     }
     t.check("기존 테이블에 새 컬럼 추가됨", wanted <= cols, wanted - cols)
     t.check("채용을 마친 기존 주민 모두에게 기본 소개서가 있음", orphans == 0, orphans)
@@ -346,5 +349,111 @@ with TestClient(app) as c:
         plan = mock.plan(owner_card(ua, get_rudolph(db, ua)), owner_card(ub, get_rudolph(db, ub)))
         db.rollback()
     t.check("약속 초안이 겹치는 날짜와 요일을 계산", plan["date"] == "12월 28일 (월)" and plan["time"] == "13:00", dump(plan)[:200])
+
+    t.section("9) 소개서마다 올리는 자료")
+
+    def txt(name: str, body: str) -> dict:
+        return {"file": (name, io.BytesIO(body.encode()), "text/plain")}
+
+    def texts_of(chunks: list[dict]) -> str:
+        return " ".join(x["content"] for x in chunks)
+
+    hd, d_id = onboard(c, "d", "카드D", {"job": "디자이너", "intro": "전시를 좋아합니다.", "hobbies": ["전시"], "availability": ["12/24 저녁"]})
+    r = c.post("/api/me/cards", headers=hd, json={"title": "러닝 모임용", "intro": "한강을 달립니다.", "hobbies": ["러닝"]})
+    run = next(x for x in r.json()["cards"] if x["title"] == "러닝 모임용")
+    base = next(x for x in r.json()["cards"] if x["is_default"])
+    t.check("새 소개서의 자료 목록은 비어 있음", run["documents"] == [] and base["documents"] == [], dump(run)[:200])
+
+    r = c.post(f"/api/me/cards/{run['id']}/documents", headers=hd, files=txt("record.txt", "춘천 마라톤 풀코스를 3시간 58분에 완주했습니다."))
+    me = r.json()
+    run = next(x for x in me.get("cards", []) if x["id"] == run["id"])
+    t.check(
+        "소개서에 올린 자료는 그 소개서에만 실림 (공통 자료 목록에는 없음)",
+        r.status_code == 200 and [d["filename"] for d in run["documents"]] == ["record.txt"] and me["documents"] == [],
+        r.text[:200],
+    )
+    t.check("소개서 전용 자료는 브리핑을 낡게 만들지 않음", me["rudolph"]["briefing"]["stale"] is False)
+    with SessionLocal() as db:
+        with_card = texts_of(memory.retrieve(db, d_id, "마라톤 완주 기록", k=12, card_id=run["id"]))
+        without = texts_of(memory.retrieve(db, d_id, "마라톤 완주 기록", k=12))
+        other = texts_of(memory.retrieve(db, d_id, "마라톤 완주 기록", k=12, card_id=base["id"]))
+        for_briefing = memory.top_chunks(db, d_id, limit=20)
+    t.check(
+        "기억 검색: 그 소개서를 들고 간 자리에서만 나옴",
+        "춘천" in with_card and "춘천" not in without and "춘천" not in other,
+        (with_card[:120], without[:120]),
+    )
+    t.check("브리핑 재료에는 공통 자료만 사용", for_briefing == [], for_briefing)
+
+    c.put(f"/api/me/cards/{run['id']}", headers=hd, json={"intro": "한강과 남산을 달립니다."})
+    with SessionLocal() as db:
+        kept = texts_of(memory.retrieve(db, d_id, "마라톤 완주 기록", k=12, card_id=run["id"]))
+    t.check("소개서 문구를 고쳐도 올린 자료는 남음", "춘천" in kept and "남산" in kept, kept[:200])
+
+    r = c.post(f"/api/me/cards/{base['id']}/documents", headers=hd, files=txt("portfolio.txt", "브랜드 디자인 프로젝트를 이끌었습니다."))
+    me = r.json()
+    t.check(
+        "기본 소개서에 올리면 공통 자료로 저장되고 브리핑은 다시 작성 대상",
+        r.status_code == 200 and [d["filename"] for d in me["documents"]] == ["portfolio.txt"]
+        and next(x for x in me["cards"] if x["is_default"])["documents"] == [] and me["rudolph"]["briefing"]["stale"] is True,
+        r.text[:200],
+    )
+    with SessionLocal() as db:
+        shared = texts_of(memory.retrieve(db, d_id, "브랜드 디자인 프로젝트", k=12, card_id=run["id"]))
+        for_briefing = texts_of(memory.top_chunks(db, d_id, limit=20))
+    t.check("공통 자료는 어느 소개서를 들어도 참고하고 브리핑 재료에도 포함", "브랜드" in shared and "브랜드" in for_briefing and "춘천" not in for_briefing)
+
+    for i in range(2):
+        c.post(f"/api/me/cards/{run['id']}/documents", headers=hd, files=txt(f"more{i}.txt", f"러닝 크루 활동 기록 {i}번입니다."))
+    r = c.post(f"/api/me/cards/{run['id']}/documents", headers=hd, files=txt("over.txt", "네 번째 자료입니다. 올라가면 안 됩니다."))
+    t.check("소개서 한 장에 자료는 3개까지 (400)", r.status_code == 400 and "3개" in r.json()["detail"], f"{r.status_code} {r.text[:80]}")
+    r = c.post(f"/api/me/cards/{run['id']}/documents", headers=ha, files=txt("x.txt", "남의 소개서에 올리는 자료입니다."))
+    t.check("남의 소개서에는 올릴 수 없음 (404)", r.status_code == 404, r.status_code)
+    docs = next(x for x in cards_of(c, hd) if x["id"] == run["id"])["documents"]
+    r = c.delete(f"/api/me/documents/{docs[0]['id']}", headers=hd)
+    left = next(x for x in r.json()["cards"] if x["id"] == run["id"])["documents"]
+    t.check("소개서의 자료 하나 삭제", r.status_code == 200 and len(docs) == 3 and len(left) == 2, (len(docs), len(left)))
+    c.delete(f"/api/me/cards/{run['id']}", headers=hd)
+    with SessionLocal() as db:
+        docs_left = db.execute(select(Document.id).where(Document.user_id == d_id, Document.card_id.is_not(None))).all()
+        chunks_left = db.execute(select(MemoryChunk.id).where(MemoryChunk.user_id == d_id, MemoryChunk.card_id == run["id"])).all()
+        shared_left = db.execute(select(Document.id).where(Document.user_id == d_id, Document.card_id.is_(None))).all()
+    t.check("소개서를 지우면 그 자료와 기억 조각도 함께 삭제 (공통 자료는 유지)", not docs_left and not chunks_left and len(shared_left) == 1)
+
+    t.section("10) 시연 모드: 출근 즉시 매칭 메일")
+    c.post("/api/me/briefing", headers=hd)
+    r = c.post("/api/scout", headers=hd, json={"card_id": base["id"], "instant": True})
+    m = r.json().get("meeting", {})
+    t.check(
+        "출근 요청 한 번으로 미팅이 성사 상태 (대화 전부 · 양쪽 판정 · 약속 초안)",
+        r.status_code == 200 and m.get("status") == "matched" and m.get("engine") == "instant"
+        and len(m.get("messages", [])) == m.get("max_turns") and m["verdict_a"]["verdict"] == "match"
+        and m["verdict_b"]["verdict"] == "match" and bool((m.get("plan") or {}).get("date")) and bool(m.get("match_id")),
+        r.text[:300],
+    )
+    with SessionLocal() as db:
+        meeting = db.get(Meeting, m.get("id"))
+        partner = db.get(User, meeting.b_user_id) if meeting else None
+        mine = db.execute(select(Outbox).where(Outbox.user_id == d_id)).scalars().all()
+        theirs = db.execute(select(Outbox).where(Outbox.match_id == m.get("match_id"), Outbox.user_id != d_id)).scalars().all()
+        noted = notes(d_id, "match_created", m.get("match_id") or "")
+    t.check(
+        "매칭 메일이 그 요청 안에서 주인에게 나감 (점검에서는 미리보기로 기록)",
+        len(mine) == 1 and mine[0].status == "preview" and mine[0].match_id == m.get("match_id"),
+        [(o.status, o.match_id) for o in mine],
+    )
+    t.check(
+        "상대는 데모 주민 (실제 주인에게 시연용 메일이 가지 않음)",
+        partner is not None and partner.is_demo and [o.status for o in theirs] == ["skipped"],
+        (partner and partner.is_demo, [o.status for o in theirs]),
+    )
+    t.check("매칭 알림도 함께 기록", noted == 1, noted)
+    r = c.post(f"/api/meetings/{m.get('id')}/step", headers=hd)
+    t.check("이미 끝난 미팅은 더 진행되지 않음", r.status_code == 200 and r.json()["status"] == "matched" and len(r.json()["messages"]) == m.get("max_turns"))
+    statuses = [c.post("/api/scout", headers=hd, json={"instant": True}).json().get("meeting", {}).get("status") for _ in range(12)]
+    t.check("데모 주민을 모두 만난 뒤에도 시연은 계속 가능", statuses == ["matched"] * 12, statuses)
+    r = c.post("/api/scout", headers=hd, json={})
+    live = r.json().get("meeting", {})
+    t.check("시연 모드를 끄면 원래대로 한 턴씩 진행하는 미팅", r.status_code in (200, 404) and (r.status_code == 404 or (live["status"] == "running" and live["engine"] != "instant")), r.text[:120])
 
 t.finish()
