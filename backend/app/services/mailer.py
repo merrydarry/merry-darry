@@ -129,7 +129,7 @@ def _plan_table(plan: Optional[dict[str, Any]]) -> str:
     if not plan:
         return ""
     labels = [("일시", f"{plan.get('date', '')} {plan.get('time', '')}".strip()), ("장소", plan.get("place", "")),
-              ("일정", plan.get("activity", "")), ("예산", plan.get("budget", "")), ("비고", plan.get("note", ""))]
+              ("일정", plan.get("activity", "")), ("비고", plan.get("note", ""))]
     rows = "".join(
         f'<tr><td valign="top" width="64" style="padding:9px 0;border-bottom:1px solid {LINE};font-size:13px;'
         f'font-weight:700;color:{INK_SOFT};">{escape(key)}</td>'
@@ -189,8 +189,9 @@ def match_mail(
     my_id: str,
     names: dict[str, str],
     open_url: str,
+    card_title: str = "",
 ) -> tuple[str, str, str]:
-    """(subject, html, text)"""
+    """(subject, html, text) — card_title: 이번 소개팅에 들고 간 자기소개서 이름"""
     room = f"ROOM {room_no:02d}"
     subject = f"[메리대리] {josa(my_rudolph, '이/가')} 소개팅을 다녀왔습니다 🦌 ({room})"
     verdict = verdict or {}
@@ -207,13 +208,14 @@ def match_mail(
         f'color:{GOLD};font-weight:700;letter-spacing:1px;">{room}</span>'
         f"&nbsp;&nbsp;{escape(my_rudolph)} × {escape(partner_rudolph)}</p>"
     )
+    card_note = f"이번에는 ‘{card_title}’ 자기소개서를 들고 다녀왔습니다. " if card_title else ""
 
     good = _bullets(list(verdict.get("good_points") or []), "✅")
     concerns = _bullets(list(verdict.get("concerns") or []), "⚠️")
     body = (
         f'<p style="margin:0 0 6px 0;font-size:17px;font-weight:800;color:{INK};">{escape(owner_nickname)} 주인님께,</p>'
         f'<p style="margin:0;font-size:14px;line-height:23px;color:{INK_SOFT};">'
-        "주인님께서 솔로이신 관계로, 제가 대신 소개팅에 다녀왔습니다. 상대 비서와 협의한 결과 "
+        f"주인님께서 솔로이신 관계로, 제가 대신 소개팅에 다녀왔습니다. {escape(card_note)}상대 비서와 협의한 결과 "
         f'<b style="color:{RED};">매칭 성사</b>로 판단되어 아래와 같이 보고드립니다. 결재(수락)만 남았습니다.</p>'
         # 상대 카드
         + _section_title("소개팅 상대")
@@ -242,23 +244,23 @@ def match_mail(
         + f'<p style="margin:0 0 10px 0;font-size:13px;line-height:20px;color:{INK_SOFT};">'
         "두 비서가 나눈 대화를 가감 없이 첨부합니다. 주인님의 약점이 일부 공개되었으나 업무상 불가피했습니다.</p>"
         + _transcript_rows(transcript, my_id, names)
-        # 버튼 (하나): 사진과 결재는 웹에서만
+        # 버튼 (하나): 결재는 웹에서만, 사진은 두 주인이 모두 수락한 뒤 웹에서 공개
         + f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:30px;">'
         f'<tr><td align="center" style="padding:22px 12px;background:#FFF4DC;border-radius:16px;">'
         f'<p style="margin:0 0 6px 0;font-size:16px;font-weight:800;color:{INK};">주인님, 결재 부탁드립니다</p>'
         f'<p style="margin:0 0 16px 0;font-size:13px;line-height:20px;color:{INK_SOFT};">'
-        "상대 사진은 웹에서만 공개됩니다. 두 분이 모두 수락하면 연락처가 공개됩니다.</p>"
-        f"{_button('상대 사진 · 대화록 보러 가기', open_url, True)}"
+        "두 분이 모두 수락하시면 그때 서로의 사진과 연락처가 웹에서 공개됩니다.</p>"
+        f"{_button('대화록 보고 결재하러 가기', open_url, True)}"
         "</td></tr></table>"
         f'<p style="margin:22px 0 0 0;font-size:13px;line-height:21px;color:{INK_SOFT};">'
         f"이상입니다. 저는 다음 지시가 있을 때까지 대기하겠습니다.<br>— {escape(my_rudolph)} 올림</p>"
     )
-    html = _shell(f"{partner_nickname}님과 궁합 {score}점. 상대 사진은 웹에서 확인하실 수 있습니다.", header, body)
+    html = _shell(f"{partner_nickname}님과 궁합 {score}점. 두 분이 모두 수락하시면 사진과 연락처가 공개됩니다.", header, body)
 
     lines = [
         f"{owner_nickname} 주인님께,",
         "",
-        "주인님께서 솔로이신 관계로, 제가 대신 소개팅에 다녀왔습니다. 매칭 성사로 판단되어 보고드립니다.",
+        f"주인님께서 솔로이신 관계로, 제가 대신 소개팅에 다녀왔습니다. {card_note}매칭 성사로 판단되어 보고드립니다.",
         "",
         f"[{room}] {my_rudolph} × {partner_rudolph}",
         f"상대: {partner_nickname} 님 ({partner_meta})" if partner_meta else f"상대: {partner_nickname} 님",
@@ -272,35 +274,14 @@ def match_mail(
             f"- 일시: {plan.get('date', '')} {plan.get('time', '')}".rstrip(),
             f"- 장소: {plan.get('place', '')}",
             f"- 일정: {plan.get('activity', '')}",
-            f"- 예산: {plan.get('budget', '')}",
         ]
     lines += ["", "■ 루돌프 회의록 전문"]
     lines += [f"{names.get(line['speaker_id'], '비서')}: {line['content']}" for line in transcript]
     lines += [
         "",
-        "상대 사진은 웹에서만 공개됩니다. 두 분이 모두 수락하면 연락처가 공개됩니다.",
-        f"상대 사진 · 대화록 보러 가기: {open_url}",
+        "두 분이 모두 수락하시면 그때 서로의 사진과 연락처가 웹에서 공개됩니다.",
+        f"대화록 보고 결재하러 가기: {open_url}",
         "",
         f"— {my_rudolph} 올림",
     ]
     return subject, html, "\n".join(lines)
-
-
-# ── 로그인 링크 메일 ────────────────────────────────────────────────────────
-
-
-def magic_link_mail(nickname: str, url: str) -> tuple[str, str, str]:
-    subject = "[메리대리] 로그인 링크를 가져왔습니다 🦌"
-    header = (
-        f'<p style="margin:0 0 14px 0;font-size:11px;letter-spacing:3px;font-weight:700;color:{GOLD};">MERRY DARRY</p>'
-        '<h1 style="margin:0;font-size:24px;line-height:33px;font-weight:800;color:#FFFFFF;">🦌 로그인 링크를<br>가져왔습니다</h1>'
-    )
-    body = (
-        f'<p style="margin:0 0 6px 0;font-size:17px;font-weight:800;color:{INK};">{escape(nickname)} 주인님께,</p>'
-        f'<p style="margin:0 0 22px 0;font-size:14px;line-height:23px;color:{INK_SOFT};">'
-        "아래 버튼을 누르시면 바로 로그인됩니다. 링크는 30분 동안만 유효합니다. "
-        "직접 요청하신 적이 없다면 이 메일은 무시하셔도 됩니다.</p>"
-        f'<p style="margin:0;text-align:center;">{_button("메리대리로 돌아가기", url, True)}</p>'
-    )
-    text = f"{nickname} 주인님께,\n\n아래 링크로 로그인하실 수 있습니다 (30분간 유효).\n{url}\n"
-    return subject, _shell("로그인 링크가 도착했습니다.", header, body), text

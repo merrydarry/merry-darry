@@ -1,0 +1,499 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
+import { Camera, Check, FilePlus2, Lightbulb, PencilLine, Plus, RotateCcw, Sparkles, Trash2, X } from 'lucide-react'
+import { api, ApiError } from '../lib/api'
+import type { IntroCard, Me } from '../lib/api'
+import { useAuth } from '../lib/auth'
+import { shrinkImage } from '../lib/image'
+import {
+  CARD_TITLE_EXAMPLES, HOBBY_EXAMPLES, HOBBY_PLACEHOLDER, INTRO_EXAMPLES, MAX_CARDS, VALUE_EXAMPLES, VALUE_PLACEHOLDER,
+} from '../lib/options'
+import Modal from './Modal'
+import Portrait from './Portrait'
+import { TagInput } from './ProfileInputs'
+import { Button, cx, ErrorNote, Field, Input, Textarea } from './ui'
+
+const messageOf = (e: unknown, fallback: string) => (e instanceof ApiError || e instanceof Error ? e.message : fallback)
+
+/** 소개서 이름 뒤에 붙이는 말 ('러닝 모임용' → '러닝 모임용 소개서') */
+export const cardLabel = (title: string) => (title.endsWith('소개서') ? title : `${title} 소개서`)
+
+/* ── 소개서 한 장의 요약 줄 ─────────────────────────── */
+
+function CardSummary({ card, me, tone }: { card: IntroCard; me: Me; tone: 'dark' | 'paper' }) {
+  const paper = tone === 'paper'
+  const points = [...card.hobbies, ...card.values]
+  return (
+    <>
+      <span className={cx('h-[68px] w-[54px] shrink-0 overflow-hidden rounded-xl ring-1', paper ? 'bg-[#efe6d3] ring-ink/10' : 'bg-night-700 ring-white/15')}>
+        <Portrait url={card.photo_url} seed={`${me.id}-${card.id}`} gender={me.gender} name={me.nickname} />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center gap-1.5">
+          <span className={cx('truncate text-[14.5px] font-bold', paper ? 'text-ink' : 'text-snow')}>{card.title}</span>
+          {card.is_default && (
+            <span className={cx('shrink-0 rounded-full px-1.5 py-px text-[10.5px] font-bold', paper ? 'bg-ink/10 text-ink-soft' : 'bg-white/10 text-frost')}>
+              기본
+            </span>
+          )}
+        </span>
+        <span className={cx('mt-0.5 line-clamp-2 text-[12.5px] leading-snug', paper ? 'text-ink-soft' : 'text-frost')}>
+          {card.intro || '소개 문구 없음'}
+        </span>
+        {points.length > 0 && (
+          <span className={cx('mt-1 block truncate text-[11.5px]', paper ? 'text-ink-soft/80' : 'text-frost-dim')}>
+            {points.slice(0, 4).map((p) => `#${p}`).join(' ')}
+            {points.length > 4 && ` +${points.length - 4}`}
+          </span>
+        )}
+      </span>
+    </>
+  )
+}
+
+/* ── 목록 (내 루돌프 화면) ──────────────────────────── */
+
+/** 자기소개서 관리: 목록에서 한 장을 눌러 고치고, '추가'로 목적별 소개서를 더 만듦 */
+export function IntroCardsPanel({ footer }: { footer?: ReactNode }) {
+  const { me } = useAuth()
+  const [editing, setEditing] = useState<IntroCard | 'new' | null>(null)
+  if (!me) return null
+  const cards = me.cards
+  const full = cards.length >= MAX_CARDS
+
+  return (
+    <div className="paper overflow-hidden rounded-[24px]">
+      <div className="flex items-center justify-between bg-ink px-5 py-2.5">
+        <p className="label-mono text-white/90">자기소개서 · {cards.length}장</p>
+        <span className="font-mono text-[10px] tracking-widest text-white/60">
+          {cards.length} / {MAX_CARDS}
+        </span>
+      </div>
+      <div className="p-5">
+        <p className="text-[12.5px] leading-relaxed text-ink-soft">
+          목적에 따라 소개서를 여러 장 만들어 두고, 출근이나 모임 참여 때 한 장을 골라 들려 보냅니다. 이름·나이·직업은 모든 소개서가 함께 씁니다.
+        </p>
+
+        {cards.length === 0 ? (
+          <p className="mt-4 rounded-2xl border border-dashed border-ink/20 px-4 py-5 text-center text-[13px] leading-relaxed text-ink-soft">
+            루돌프 채용을 마치면 온보딩 답변으로 첫 소개서가 만들어집니다.
+          </p>
+        ) : (
+          <ul className="mt-4 space-y-2">
+            {cards.map((card) => (
+              <li key={card.id}>
+                <button
+                  type="button"
+                  onClick={() => setEditing(card)}
+                  aria-label={`${cardLabel(card.title)} 고치기`}
+                  className="group flex w-full items-center gap-3 rounded-2xl border border-ink/10 bg-white/60 p-2.5 text-left transition-colors hover:border-ink/30 hover:bg-white"
+                >
+                  <CardSummary card={card} me={me} tone="paper" />
+                  <PencilLine className="size-4 shrink-0 text-ink-soft/60 transition-colors group-hover:text-ink" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <Button
+            variant="paper"
+            size="sm"
+            icon={<FilePlus2 className="size-3.5" />}
+            onClick={() => setEditing('new')}
+            disabled={full || !me.onboarded}
+          >
+            자기소개서 추가
+          </Button>
+          {full && <span className="text-[11.5px] text-ink-soft">최대 {MAX_CARDS}장까지 만들 수 있어요</span>}
+        </div>
+        <p className="mt-3 text-[11.5px] leading-relaxed text-ink-soft">말로 시키셔도 됩니다. “러닝 모임용 소개서 만들어줘”</p>
+        {footer}
+      </div>
+
+      {editing && <CardEditor card={editing === 'new' ? undefined : editing} onClose={() => setEditing(null)} />}
+    </div>
+  )
+}
+
+/* ── 만들기 · 고치기 ────────────────────────────────── */
+
+/**
+ * - card가 없으면 새 소개서
+ * - 새 소개서의 사진은 저장할 때 함께 올림, 기존 소개서의 사진은 고르는 즉시 교체
+ * - 사진을 따로 올리지 않은 소개서는 기본(프로필) 사진 사용
+ */
+export function CardEditor({
+  card, onClose, onSaved,
+}: {
+  card?: IntroCard
+  onClose: () => void
+  /** 저장이 끝난 뒤 (만들었거나 고친 소개서의 id) */
+  onSaved?: (cardId: string) => void
+}) {
+  const { me, setMe } = useAuth()
+  const [title, setTitle] = useState(card?.title ?? '')
+  const [intro, setIntro] = useState(card?.intro ?? '')
+  const [hobbies, setHobbies] = useState<string[]>(card?.hobbies ?? [])
+  const [values, setValues] = useState<string[]>(card?.values ?? [])
+  const [photo, setPhoto] = useState<Blob | null>(null)
+  const [busy, setBusy] = useState<'' | 'save' | 'photo' | 'delete'>('')
+  const [error, setError] = useState('')
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const input = useRef<HTMLInputElement>(null)
+
+  const preview = useMemo(() => (photo ? URL.createObjectURL(photo) : null), [photo])
+  useEffect(() => () => void (preview && URL.revokeObjectURL(preview)), [preview])
+
+  // 사진을 바꾸면 me가 갱신되므로, 화면에 보일 사진은 항상 최신 me에서 찾음
+  const live = card ? me?.cards.find((c) => c.id === card.id) ?? card : undefined
+  const photoUrl = preview ?? live?.photo_url ?? me?.photo_url ?? null
+  const usesBase = !live?.is_default && !preview && !(live?.own_photo ?? false)
+  const isNew = !card
+
+  const pickPhoto = async (file?: File | null) => {
+    if (!file) return
+    setError('')
+    if (!file.type.startsWith('image/')) return setError('사진 파일만 올릴 수 있습니다.')
+    if (file.size > 15 * 1024 * 1024) return setError('15MB 이하 사진만 올릴 수 있습니다.')
+    setBusy('photo')
+    try {
+      const blob = await shrinkImage(file)
+      if (card) setMe(await api.uploadCardPhoto(card.id, blob))
+      else setPhoto(blob)
+    } catch (e) {
+      setError(messageOf(e, '사진을 올리지 못했습니다.'))
+    } finally {
+      setBusy('')
+      if (input.current) input.current.value = ''
+    }
+  }
+
+  const resetPhoto = async () => {
+    setError('')
+    if (!card) return setPhoto(null)
+    setBusy('photo')
+    try {
+      setMe(await api.deleteCardPhoto(card.id))
+    } catch (e) {
+      setError(messageOf(e, '사진을 되돌리지 못했습니다.'))
+    } finally {
+      setBusy('')
+    }
+  }
+
+  const save = async () => {
+    const name = title.trim()
+    if (!name) return setError('소개서 이름을 적어 주세요. 예: 러닝 모임용')
+    if (!intro.trim() && hobbies.length === 0) return setError('소개 문구를 적거나, 강조할 취미를 하나 이상 넣어 주세요.')
+    setError('')
+    setBusy('save')
+    try {
+      const body = { title: name, intro: intro.trim(), hobbies, values }
+      let next = card ? await api.updateCard(card.id, body) : await api.createCard(body)
+      const saved = card ? next.cards.find((c) => c.id === card.id) : next.cards.find((c) => c.title === name)
+      if (!card && saved && photo) {
+        try {
+          next = await api.uploadCardPhoto(saved.id, photo)
+        } catch {
+          /* 소개서는 만들어졌으므로 사진만 나중에 다시 올리면 됨 */
+        }
+      }
+      setMe(next)
+      if (saved) onSaved?.(saved.id)
+      onClose()
+    } catch (e) {
+      setError(messageOf(e, '저장하지 못했습니다.'))
+      setBusy('')
+    }
+  }
+
+  const remove = async () => {
+    if (!card) return
+    setError('')
+    setBusy('delete')
+    try {
+      setMe(await api.deleteCard(card.id))
+      onClose()
+    } catch (e) {
+      setError(messageOf(e, '지우지 못했습니다.'))
+      setBusy('')
+    }
+  }
+
+  return (
+    <Modal label={isNew ? '자기소개서 추가' : '자기소개서 고치기'} onClose={onClose} dismissable={!busy} className="flex max-h-[94dvh] flex-col sm:max-w-[600px]">
+      <header className="flex items-start gap-3 px-5 pb-4 pt-5 sm:px-7 sm:pt-6">
+        <div className="min-w-0 flex-1">
+          <p className="label-mono text-gold">{isNew ? '자기소개서 추가' : live?.is_default ? '기본 소개서' : '자기소개서'}</p>
+          <h2 className="mt-1.5 text-[21px] font-bold leading-tight tracking-tight text-snow">
+            {isNew ? '어떤 자리에 쓸 소개서인가요' : cardLabel(card.title)}
+          </h2>
+          <p className="mt-1 text-[13px] leading-relaxed text-frost">
+            {live?.is_default
+              ? '온보딩 답변으로 만든 첫 소개서입니다. 여기서 고치면 프로필의 자기소개·취미·가치관도 함께 바뀝니다.'
+              : '소개 문구, 강조할 점, 사진만 이 소개서에 담깁니다. 이름·나이·직업은 그대로 함께 씁니다.'}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          disabled={!!busy}
+          aria-label="닫기"
+          className="flex size-9 shrink-0 items-center justify-center rounded-xl text-frost-dim transition-colors hover:bg-white/10 hover:text-snow disabled:opacity-40"
+        >
+          <X className="size-4.5" />
+        </button>
+      </header>
+
+      <div className="min-h-0 flex-1 space-y-6 overflow-y-auto overscroll-contain border-t border-white/[0.07] px-5 py-6 sm:px-7">
+        <div>
+          <Field label="소개서 이름" required hint="나만 보는 이름이에요">
+            <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="러닝 모임용" maxLength={20} />
+          </Field>
+          {isNew && (
+            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+              <span className="mr-0.5 text-[12px] font-semibold text-frost-dim">예시</span>
+              {CARD_TITLE_EXAMPLES.map((example) => (
+                <button
+                  key={example}
+                  type="button"
+                  onClick={() => setTitle(example)}
+                  className="inline-flex h-7 items-center gap-1 rounded-full border border-dashed border-white/20 px-2.5 text-[12.5px] text-frost transition-colors hover:border-gold/60 hover:text-gold"
+                >
+                  <Plus className="size-3" />
+                  {example}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div>
+          <p className="mb-2.5 text-sm font-semibold text-snow">사진</p>
+          <div className="flex items-center gap-4 rounded-2xl border border-white/10 bg-white/[0.03] p-3.5">
+            <button
+              type="button"
+              onClick={() => input.current?.click()}
+              disabled={!!busy}
+              aria-label="소개서 사진 바꾸기"
+              className="group relative h-[104px] w-[82px] shrink-0 overflow-hidden rounded-2xl bg-night-700 ring-1 ring-white/15"
+            >
+              <Portrait url={photoUrl} seed={me?.id ?? 'me'} gender={me?.gender} name={me?.nickname} />
+              <span
+                className={cx(
+                  'absolute inset-0 flex items-center justify-center bg-night-950/60 text-[12px] font-semibold text-snow transition-opacity',
+                  busy === 'photo' ? 'opacity-100' : 'opacity-0 group-hover:opacity-100',
+                )}
+              >
+                {busy === 'photo' ? '올리는 중…' : '바꾸기'}
+              </span>
+            </button>
+            <div className="min-w-0 flex-1">
+              <p className="text-[13.5px] font-semibold text-snow">
+                {live?.is_default ? '프로필 사진과 같은 사진입니다' : usesBase ? '지금은 기본 사진을 쓰고 있어요' : '이 소개서만의 사진'}
+              </p>
+              <p className="mt-1 text-[12.5px] leading-relaxed text-frost">
+                {live?.is_default
+                  ? '바꾸면 프로필 사진이 바뀝니다.'
+                  : '이 소개서를 들고 간 자리에서는 이 사진이 보입니다. 러닝 모임이라면 달리는 사진처럼요.'}
+              </p>
+              <div className="mt-2.5 flex flex-wrap gap-2">
+                <Button size="sm" variant="ghost" icon={<Camera className="size-3.5" />} onClick={() => input.current?.click()} loading={busy === 'photo'} disabled={!!busy}>
+                  사진 {usesBase ? '따로 올리기' : '바꾸기'}
+                </Button>
+                {!live?.is_default && !usesBase && (
+                  <Button size="sm" variant="ghost" icon={<RotateCcw className="size-3.5" />} onClick={resetPhoto} disabled={!!busy}>
+                    기본 사진으로
+                  </Button>
+                )}
+              </div>
+            </div>
+          </div>
+          <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => pickPhoto(e.target.files?.[0])} />
+        </div>
+
+        <div>
+          <Field label="소개 문구" hint="이 자리에서 나를 소개하는 말">
+            <Textarea
+              value={intro}
+              onChange={(e) => setIntro(e.target.value)}
+              placeholder={`예) ${INTRO_EXAMPLES[0]}`}
+              maxLength={1200}
+            />
+          </Field>
+          <p className="mt-2 flex items-start gap-1.5 text-[12.5px] leading-relaxed text-frost-dim">
+            <Lightbulb className="mt-0.5 size-3.5 shrink-0 text-gold" />
+            이 소개서를 들고 간 자리에서는 루돌프가 여기 적힌 내용으로만 주인님을 소개합니다.
+          </p>
+        </div>
+
+        <TagInput
+          label="강조할 취미 · 관심사"
+          value={hobbies}
+          onChange={setHobbies}
+          max={8}
+          placeholder={HOBBY_PLACEHOLDER}
+          examples={[...(me?.profile.hobbies ?? []), ...HOBBY_EXAMPLES].filter((x, i, all) => all.indexOf(x) === i).slice(0, 10)}
+          hint="이 자리에서 앞세우고 싶은 것만 골라 적어 주세요."
+        />
+        <TagInput
+          label="강조할 가치관"
+          value={values}
+          onChange={setValues}
+          max={6}
+          placeholder={VALUE_PLACEHOLDER}
+          examples={[...(me?.profile.values ?? []), ...VALUE_EXAMPLES].filter((x, i, all) => all.indexOf(x) === i).slice(0, 8)}
+          hint="비워 두어도 괜찮아요."
+        />
+      </div>
+
+      <footer className="space-y-3 border-t border-white/[0.07] bg-night-950/50 px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4 sm:px-7">
+        <ErrorNote>{error}</ErrorNote>
+        {confirmDelete ? (
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-[13px] text-frost">이 소개서를 지울까요? 되돌릴 수 없습니다.</p>
+            <div className="flex shrink-0 gap-2">
+              <Button variant="ghost" onClick={() => setConfirmDelete(false)} disabled={!!busy}>
+                취소
+              </Button>
+              <Button onClick={remove} loading={busy === 'delete'} disabled={!!busy}>
+                지우기
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <div className="flex items-center justify-between gap-3">
+            {card && !card.is_default ? (
+              <Button variant="ghost" icon={<Trash2 className="size-4" />} onClick={() => setConfirmDelete(true)} disabled={!!busy}>
+                지우기
+              </Button>
+            ) : (
+              <span className="text-[12px] text-frost-dim">{isNew ? '저장한 뒤에도 언제든 고칠 수 있어요' : '기본 소개서는 지울 수 없어요'}</span>
+            )}
+            <Button onClick={save} loading={busy === 'save'} disabled={!!busy} size="lg" className="min-w-36">
+              {isNew ? '소개서 만들기' : '저장'}
+            </Button>
+          </div>
+        )}
+      </footer>
+    </Modal>
+  )
+}
+
+/* ── 골라 보내기 (출근 · 모임 참여) ─────────────────── */
+
+/**
+ * - 소개팅 출근·모임 참여 직전에 어떤 소개서를 들려 보낼지 고르는 창
+ * - recommended: 루돌프가 먼저 권하는 소개서와 그 이유
+ */
+export function CardPicker({
+  label, title, description, confirmLabel, initialId, recommended, busy, error, onConfirm, onClose,
+}: {
+  label: string
+  title: string
+  description: string
+  confirmLabel: string
+  /** 처음에 골라 둘 소개서 (없으면 추천, 그것도 없으면 기본 소개서) */
+  initialId?: string | null
+  recommended?: { card_id: string; reason: string } | null
+  busy?: boolean
+  error?: string
+  onConfirm: (cardId: string) => void
+  onClose: () => void
+}) {
+  const { me } = useAuth()
+  const cards = me?.cards ?? []
+  const fallback = initialId ?? recommended?.card_id ?? cards[0]?.id ?? ''
+  const [selected, setSelected] = useState(fallback)
+  const [adding, setAdding] = useState(false)
+  const current = cards.some((c) => c.id === selected) ? selected : cards[0]?.id ?? ''
+  if (!me) return null
+
+  return (
+    <Modal label={label} onClose={onClose} dismissable={!busy} className="flex max-h-[92dvh] flex-col sm:max-w-[520px]">
+      <header className="flex items-start gap-3 px-5 pb-4 pt-5 sm:px-7 sm:pt-6">
+        <div className="min-w-0 flex-1">
+          <p className="label-mono text-gold">{label}</p>
+          <h2 className="mt-1.5 text-[21px] font-bold leading-tight tracking-tight text-snow">{title}</h2>
+          <p className="mt-1 text-[13px] leading-relaxed text-frost">{description}</p>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          disabled={busy}
+          aria-label="닫기"
+          className="flex size-9 shrink-0 items-center justify-center rounded-xl text-frost-dim transition-colors hover:bg-white/10 hover:text-snow disabled:opacity-40"
+        >
+          <X className="size-4.5" />
+        </button>
+      </header>
+
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain border-t border-white/[0.07] px-5 py-5 sm:px-7">
+        {recommended?.reason && (
+          <p className="mb-3 flex items-start gap-2 rounded-2xl border border-gold/30 bg-gold/[0.08] px-3.5 py-3 text-[13px] leading-relaxed text-snow">
+            <Sparkles className="mt-0.5 size-4 shrink-0 text-gold" />
+            <span>
+              <span className="font-semibold text-gold">{me.rudolph.name}</span> “{recommended.reason}”
+            </span>
+          </p>
+        )}
+        <ul className="space-y-2" role="radiogroup" aria-label="자기소개서 고르기">
+          {cards.map((card) => {
+            const active = card.id === current
+            return (
+              <li key={card.id}>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => setSelected(card.id)}
+                  className={cx(
+                    'flex w-full items-center gap-3 rounded-2xl border p-2.5 text-left transition-colors',
+                    active ? 'border-gold/70 bg-gold/10' : 'border-white/10 bg-white/[0.03] hover:border-white/25',
+                  )}
+                >
+                  <CardSummary card={card} me={me} tone="dark" />
+                  <span className="flex shrink-0 flex-col items-end gap-1.5">
+                    {recommended?.card_id === card.id && recommended.reason && (
+                      <span className="rounded-full bg-gold/20 px-2 py-0.5 text-[10.5px] font-bold text-gold">루돌프 추천</span>
+                    )}
+                    <span className={cx('flex size-5 items-center justify-center rounded-full border-2', active ? 'border-gold bg-gold text-ink' : 'border-white/25')}>
+                      {active && <Check className="size-3" strokeWidth={3} />}
+                    </span>
+                  </span>
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+        {cards.length < MAX_CARDS && (
+          <button
+            type="button"
+            onClick={() => setAdding(true)}
+            disabled={busy}
+            className="mt-2 flex w-full items-center justify-center gap-2 rounded-2xl border border-dashed border-white/20 py-3 text-[13px] font-semibold text-frost transition-colors hover:border-gold/60 hover:text-gold disabled:opacity-50"
+          >
+            <FilePlus2 className="size-4" />
+            이 자리에 맞는 소개서 새로 만들기
+          </button>
+        )}
+      </div>
+
+      <footer className="space-y-3 border-t border-white/[0.07] bg-night-950/50 px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4 sm:px-7">
+        <ErrorNote>{error}</ErrorNote>
+        <div className="flex items-center justify-between gap-3">
+          <Button variant="ghost" onClick={onClose} disabled={busy}>
+            취소
+          </Button>
+          <Button size="lg" onClick={() => current && onConfirm(current)} loading={busy} disabled={!current} className="min-w-40">
+            {confirmLabel}
+          </Button>
+        </div>
+      </footer>
+
+      {adding && <CardEditor onClose={() => setAdding(false)} onSaved={(id) => setSelected(id)} />}
+    </Modal>
+  )
+}

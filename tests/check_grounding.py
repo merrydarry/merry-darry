@@ -80,14 +80,14 @@ with TestClient(app) as c:
         user = db.get(User, uid)
         rudolph = db.execute(select(Rudolph).where(Rudolph.user_id == uid)).scalar_one()
         card = owner_card(user, rudolph)
-        prompt = agent.secretary_system(card, 8)
+        prompt = "\n\n".join(agent.secretary_system(card))
     t.check(
         "미팅 지시문에 예전 브리핑의 지어낸 내용이 들어가지 않음",
         not any(w in prompt for w in ("30분", "다정한", "약속 시간")),
     )
     t.check(
-        "미팅 지시문에 '아직 알려 주지 않은 항목' 포함",
-        "아직 알려 주지 않은 항목" in prompt and "1인당 예산" in prompt.split("아직 알려 주지 않은 항목")[1][:200],
+        "미팅 지시문에 '아직 받지 못한 항목' 포함",
+        "아직 받지 못한 항목: " in prompt and "가능한 일정" in prompt.split("아직 받지 못한 항목: ")[1].split("\n")[0],
     )
     t.check("대본 미팅도 예전 주의사항을 쓰지 않음", card.cautions == [])
 
@@ -115,16 +115,23 @@ with TestClient(app) as c:
     mine_lines = [x["content"] for x in m["messages"] if x.get("speaker_id") == uid or x.get("is_me") or x.get("mine")]
     spoken = " ".join(mine_lines) or " ".join(x["content"] for x in m["messages"])
     found = [w for w in ("산책", "30분", "유연하게", "자유로우", "편안함을", "조용히 지내") if w in spoken]
-    t.check("내 비서의 대사에 지어낸 취미·성향·일정·예산 없음", not found, found)
+    t.check("내 비서의 대사에 지어낸 취미·성향·일정 없음", not found, found)
+    t.check("미팅 대사에 예산 이야기 없음", "예산" not in " ".join(x["content"] for x in m["messages"]))
     t.check("모르는 항목은 '받아 두지 못했다'고 응답", "받아 두지 못" in spoken, spoken[:200])
     if m["status"] == "matched":
-        # 일정·예산을 적지 않았으므로, 약속안의 값은 상대가 적은 것이고 그 사실이 비고에 있어야 함
+        # 일정을 적지 않았으므로, 약속안의 날짜는 상대가 적은 것이고 그 사실이 비고에 있어야 함
         note_text = (m.get("plan") or {}).get("note", "")
         t.check(
-            "약속안은 내가 적지 않은 일정·예산을 내 조건처럼 쓰지 않음 (한 분만 적었다고 명시)",
-            ("한 분만 일정" in note_text or "날짜는 비워" in note_text)
-            and ("한 분이 적어 주신 값" in note_text or "예산은 두 분 모두" in note_text),
+            "약속안은 내가 적지 않은 일정을 내 조건처럼 쓰지 않음 (한 분만 적었다고 명시)",
+            "한 분만 일정" in note_text or "날짜는 비워" in note_text,
             dump(m.get("plan"))[:300],
         )
+        t.check("약속안에 예산 항목 없음", "budget" not in (m.get("plan") or {}) and "예산" not in dump(m.get("plan")))
+
+    t.section("6) 없앤 항목(예산)은 받지도 돌려주지도 않음")
+    me = c.put("/api/me", headers=h, json={"profile": {"job": "대학생", "budget": "3~5만원"}}).json()
+    t.check("프로필 응답에 budget 없음", "budget" not in me["profile"], list(me["profile"]))
+    with SessionLocal() as db:
+        t.check("저장된 프로필에도 budget 없음", "budget" not in (db.get(User, uid).profile or {}))
 
 t.finish()

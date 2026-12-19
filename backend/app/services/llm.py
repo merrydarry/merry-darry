@@ -5,13 +5,21 @@
 - 지원 모델이면 서버 사이드 refusal fallback(`fallbacks="default"`) 사용
 - 실패는 전부 `LLMError`로 변환
 - 호출부(agent.py · assistant.py · events.py)가 대본(mock) 엔진으로 폴백
+
+프롬프트 캐싱 (KV 캐시 재사용)
+- 캐시는 접두부 일치: tools → system → messages 순으로 렌더링, 앞쪽 한 글자만 달라도 그 뒤는 전부 재계산
+- system은 안정적인 순서의 조각 목록으로 수신: 모든 요청 공통 규칙 → 주인별 정보, 조각마다 캐시 경계 지정
+- 요청마다 달라지는 값(업무 현황, 진행 메모, 검색된 기억)은 경계 뒤(`system_tail` 또는 마지막 user 블록)에 배치
+- 경계는 요청당 최대 4개, 모델별 최소 길이(Opus 5.5 기준 512토큰)보다 짧은 접두부는 오류 없이 캐시 생략
+- effort와 출력 형식은 route마다 고정 (요청마다 바꾸면 그 route의 캐시 무효)
+- 적중 여부는 응답 usage로만 확인 가능 → 호출마다 route별 사용량 로그 기록
 """
 from __future__ import annotations
 
 import json
 import logging
 import threading
-from typing import Any, Optional
+from typing import Any, Optional, Sequence, Union
 
 import anthropic
 
@@ -27,6 +35,56 @@ FALLBACK_MODELS = {
     "claude-fable-5-1",
     "claude-sonnet-5-5",
 }
+
+
+# 5분 TTL: 미팅·대화의 호출 간격이 5분보다 훨씬 짧고, 읽을 때마다 수명 연장
+CACHE_CONTROL = {"type": "ephemeral"}
+MAX_BREAKPOINTS = 4
+
+System = Union[str, Sequence[str]]
+
+
+def cached(text: str) -> dict[str, Any]:
+    """캐시 경계를 둔 text 블록 (여기까지의 접두부를 다음 요청이 재사용)"""
+    return {"type": "text", "text": text, "cache_control": dict(CACHE_CONTROL)}
+
+
+def plain(text: str) -> dict[str, Any]:
+    """경계 없는 text 블록"""
+    return {"type": "text", "text": text}
+
+
+def system_blocks(stable: System, tail: str = "") -> list[dict[str, Any]]:
+    """system 조각을 받은 순서 그대로 블록으로 변환
+
+    - stable: 공통 규칙 → 주인별 정보 순, 조각마다 캐시 경계
+    - tail: 요청마다 달라질 수 있는 꼬리, 경계 없음
+    """
+    parts = [stable] if isinstance(stable, str) else list(stable)
+    blocks = [cached(part) for part in parts if part and part.strip()]
+    if tail and tail.strip():
+        blocks.append(plain(tail))
+    return blocks
+
+
+def count_breakpoints(system: list[dict[str, Any]], messages: list[dict[str, Any]], tools: Sequence[dict[str, Any]] = ()) -> int:
+    """요청 한 번에 지정된 캐시 경계 수 (4개를 넘으면 API가 400 반환)"""
+    blocks: list[Any] = list(tools) + list(system)
+    for message in messages:
+        content = message.get("content")
+        if isinstance(content, list):
+            blocks += content
+    return sum(1 for block in blocks if isinstance(block, dict) and block.get("cache_control"))
+
+
+def stable_window(items: list[Any], keep: int, step: int) -> list[Any]:
+    """최근 keep개 이상을 남기되, 잘라 내는 시작점은 step개 단위로만 이동
+
+    - 요청마다 한 칸씩 밀면 대화의 맨 앞이 매번 바뀌어 그 뒤 캐시가 전부 무효
+    - step개가 쌓일 때만 앞을 잘라, 그 사이 요청들은 같은 접두부 유지
+    """
+    start = max(0, (len(items) - keep) // max(step, 1) * max(step, 1))
+    return items[start:]
 
 
 class LLMError(Exception):
@@ -68,9 +126,32 @@ def _create(**kwargs: Any) -> Any:
     return client.messages.create(**kwargs)
 
 
-def _request(**kwargs: Any) -> Any:
+def _log_usage(route: str, response: Any) -> None:
+    """route별 입력 토큰 내역 (cache_read가 0으로 이어지면 접두부가 어디선가 바뀌고 있다는 신호)"""
+    usage = getattr(response, "usage", None)
+    if usage is None:
+        return
+
+    def n(name: str) -> int:
+        value = getattr(usage, name, 0)
+        return value if isinstance(value, int) else 0
+
+    log.info(
+        "usage route=%s model=%s input=%d cache_read=%d cache_write=%d output=%d",
+        route,
+        getattr(response, "model", settings.claude_model),
+        n("input_tokens"),
+        n("cache_read_input_tokens"),
+        n("cache_creation_input_tokens"),
+        n("output_tokens"),
+    )
+
+
+def _request(route: str, **kwargs: Any) -> Any:
     try:
-        return _create(**kwargs)
+        response = _create(**kwargs)
+        _log_usage(route, response)
+        return response
     except anthropic.AuthenticationError as exc:
         raise LLMError("auth", "Claude API 인증에 실패했습니다") from exc
     except anthropic.PermissionDeniedError as exc:
@@ -96,11 +177,20 @@ def _text_blocks(response: Any) -> list[str]:
     return [block.text for block in response.content if getattr(block, "type", None) == "text" and block.text]
 
 
-def complete_text(system: str, messages: list[dict[str, Any]], *, effort: str = "low", max_tokens: int = 4000) -> str:
+def complete_text(
+    system: System,
+    messages: list[dict[str, Any]],
+    *,
+    route: str,
+    system_tail: str = "",
+    effort: str = "low",
+    max_tokens: int = 4000,
+) -> str:
     response = _request(
+        route,
         model=settings.claude_model,
         max_tokens=max_tokens,
-        system=system,
+        system=system_blocks(system, system_tail),
         messages=messages,
         output_config={"effort": effort},
     )
@@ -113,17 +203,20 @@ def complete_text(system: str, messages: list[dict[str, Any]], *, effort: str = 
 
 
 def complete_json(
-    system: str,
+    system: System,
     messages: list[dict[str, Any]],
     schema: dict[str, Any],
     *,
+    route: str,
+    system_tail: str = "",
     effort: str = "medium",
     max_tokens: int = 8000,
 ) -> dict[str, Any]:
     response = _request(
+        route,
         model=settings.claude_model,
         max_tokens=max_tokens,
-        system=system,
+        system=system_blocks(system, system_tail),
         messages=messages,
         output_config={"effort": effort, "format": {"type": "json_schema", "schema": schema}},
     )
@@ -144,10 +237,12 @@ def complete_json(
 
 
 def complete_with_tool(
-    system: str,
+    system: System,
     messages: list[dict[str, Any]],
     tool: dict[str, Any],
     *,
+    route: str,
+    system_tail: str = "",
     effort: str = "low",
     max_tokens: int = 4000,
 ) -> tuple[str, list[dict[str, Any]]]:
@@ -157,11 +252,13 @@ def complete_with_tool(
     - `strict: true`라 도구 입력은 input_schema를 그대로 따름
     - tool_result를 돌려주는 두 번째 호출은 없음
     - 도구 호출은 '제안'일 뿐, 실행은 주인의 승인 뒤에 서버가 수행
+    - 도구 정의는 system보다 앞에 렌더링되므로 요청마다 같은 내용·같은 순서 유지 (첫 system 경계가 함께 캐시)
     """
     response = _request(
+        route,
         model=settings.claude_model,
         max_tokens=max_tokens,
-        system=system,
+        system=system_blocks(system, system_tail),
         messages=messages,
         tools=[{**tool, "strict": True}],
         tool_choice={"type": "auto"},

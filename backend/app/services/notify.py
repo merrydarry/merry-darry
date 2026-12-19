@@ -10,7 +10,10 @@ from ..models import Match, Notification, Rudolph, User, utcnow
 from ..serializers import busy_user_ids, iso, load_pairs, public_rudolph
 from .mock import josa
 
-KINDS = ("event_suggestion", "event_joined", "event_cancelled", "match_created", "match_connected", "match_declined")
+KINDS = (
+    "event_suggestion", "event_joined", "event_cancelled",
+    "match_created", "match_connected", "match_declined", "match_ended",
+)
 LIST_LIMIT = 30
 
 
@@ -109,7 +112,7 @@ def match_created(db: Session, match: Match) -> None:
             "match_created",
             "소개팅 결과 보고서가 도착했습니다",
             f"{josa(rudolph.name, '이/가')} {partner.nickname}님 측 비서와 합의를 마쳤습니다. "
-            "상대 사진과 대화록을 확인하시고 결재해 주십시오.",
+            "대화록을 확인하시고 결재해 주십시오. 사진과 연락처는 두 분이 모두 수락하신 뒤에 공개됩니다.",
             f"/matches/{match.id}",
             {"match_id": match.id},
             actor_id=partner.id,
@@ -126,7 +129,7 @@ def match_resolved(db: Session, match: Match) -> None:
                 db,
                 owner.id,
                 "match_connected",
-                "연락처가 공개되었습니다",
+                "사진과 연락처가 공개되었습니다",
                 f"{partner.nickname}님과 서로 수락하셨습니다. 이제부터는 주인님들께서 직접 연락을 이어 가시면 됩니다.",
                 f"/matches/{match.id}",
                 {"match_id": match.id},
@@ -149,3 +152,23 @@ def match_resolved(db: Session, match: Match) -> None:
                 {"match_id": match.id},
                 actor_id=partner.id,
             )
+
+
+def match_ended(db: Session, match: Match) -> None:
+    """connected → ended로 넘어간 직후에 한 번 호출 (대화방을 나간 본인에게는 알리지 않음)"""
+    for owner, rudolph, partner, _ in _sides(db, match):
+        if owner.id == match.ended_by:
+            continue
+        if exists(db, owner.id, "match_ended", {"match_id": match.id}):
+            continue
+        push(
+            db,
+            owner.id,
+            "match_ended",
+            "대화방이 닫혔습니다",
+            f"{partner.nickname}님이 대화방을 나가셨습니다. 연락처와 사진은 다시 비공개로 돌아갑니다. "
+            f"{josa(rudolph.name, '은/는')} 내색 없이 다음 출근을 준비하겠습니다.",
+            f"/matches/{match.id}",
+            {"match_id": match.id},
+            actor_id=partner.id,
+        )

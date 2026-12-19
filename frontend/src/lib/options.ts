@@ -74,24 +74,62 @@ export const TONE: Record<Tone, { label: string; desc: string; sample: string }>
   },
 }
 
-export const HOBBY_CHIPS = [
-  '카공', '힙합', '영화', '러닝', '헬스', '전시', '맛집 탐방', '요리', '독서', '게임',
-  '여행', '사진', '보드게임', '등산', '클라이밍', '재즈', '콘서트', '드라마 정주행', '반려동물', '와인',
+// 취미·가치관은 자유 입력이 기본, 아래는 무엇을 적을지 떠올리게 돕는 예시 (누르면 그대로 추가)
+export const HOBBY_EXAMPLES = ['러닝', '영화', '맛집 탐방', '카공', '여행', '게임', '독서', '전시', '요리', '반려동물']
+export const HOBBY_PLACEHOLDER = '예: 한강 러닝, 넷플릭스 정주행, 재즈 LP 수집'
+export const VALUE_EXAMPLES = ['솔직함', '유머', '배려', '성실함', '대화가 잘 통함', '취향 존중', '혼자만의 시간', '성장']
+export const VALUE_PLACEHOLDER = '예: 약속을 잘 지키는 것, 연락은 꾸준히'
+
+// 자기소개: 무엇을 쓰면 되는지 보여 주는 한두 줄 예시 (입력 칸에 자동으로 들어가지는 않음)
+export const INTRO_PROMPTS = ['주말을 보내는 방법', '요즘 빠져 있는 것', '친구들이 말하는 내 성격']
+export const INTRO_EXAMPLES = [
+  '평일엔 야근 많은 개발자, 주말엔 한강에서 10km 뛰는 사람입니다. 뛰고 나서 먹는 국밥을 제일 좋아해요.',
+  '처음엔 낯을 가리지만 친해지면 말이 많아져요. 요즘은 동네 맛집 지도를 만드는 데 빠져 있습니다.',
 ]
-export const VALUE_CHIPS = [
-  '솔직함', '유머', '성실함', '배려', '자기계발', '워라밸', '안정감', '도전', '대화가 잘 통함', '취향 존중',
-  '연락은 꾸준히', '혼자만의 시간', '가족', '성장',
+
+// 참고 자료: 무엇을 올리면 되는지
+export const DOCUMENT_EXAMPLES = [
+  { title: '포트폴리오 · 이력서', desc: '어떤 일을 해 왔는지', ext: 'PDF' },
+  { title: '블로그 · 브런치 글', desc: '평소 생각과 말투', ext: 'TXT · MD' },
+  { title: '자기소개 글 · 일기', desc: '취향과 성격이 드러나는 글', ext: 'PDF · TXT' },
 ]
-/** value는 백엔드·주민 데이터와 같은 표기(요일 없음)여야 일정 겹침 계산이 맞음 */
-export const AVAILABILITY_CHIPS = [
-  { value: '12/24 낮', label: '12/24(목) 낮' },
-  { value: '12/24 저녁', label: '12/24(목) 저녁' },
-  { value: '12/25 낮', label: '12/25(금) 낮' },
-  { value: '12/25 저녁', label: '12/25(금) 저녁' },
-  { value: '12/26 낮', label: '12/26(토) 낮' },
-  { value: '12/26 저녁', label: '12/26(토) 저녁' },
-]
-export const BUDGET_OPTIONS = ['3만원 이하', '3~5만원', '5~10만원', '10만원 이상', '상관없음']
+
+/**
+ * 가능한 일정: 12월 달력에서 날짜를 고르고 낮·저녁을 정함
+ * - 저장 값은 백엔드·주민 데이터와 같은 표기('12/24 저녁', 요일 없음)여야 일정 겹침 계산이 맞음
+ */
+export const SEASON = { year: 2026, month: 12, days: 31 }
+export const SLOT_TIMES = ['낮', '저녁'] as const
+export type SlotTime = (typeof SLOT_TIMES)[number]
+export const MAX_SLOTS = 20
+export const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토']
+export const DAY_NOTES: Record<number, string> = { 24: '이브', 25: '성탄절', 31: '연말' }
+
+export const slotOf = (day: number, time: SlotTime) => `${SEASON.month}/${day} ${time}`
+export const weekdayOf = (day: number) => WEEKDAYS[new Date(SEASON.year, SEASON.month - 1, day).getDay()]
+
+/** '12/24 저녁' → { day: 24, time: '저녁' } (달력이 모르는 표기는 null) */
+export function parseSlot(slot: string): { day: number; time: SlotTime } | null {
+  const m = /^(\d{1,2})\/(\d{1,2})\s+(낮|저녁)$/.exec(slot.trim())
+  if (!m || Number(m[1]) !== SEASON.month) return null
+  const day = Number(m[2])
+  return day >= 1 && day <= SEASON.days ? { day, time: m[3] as SlotTime } : null
+}
+
+export function sortSlots(slots: string[]): string[] {
+  const key = (slot: string) => {
+    const parsed = parseSlot(slot)
+    return parsed ? parsed.day * 2 + (parsed.time === '낮' ? 0 : 1) : 999
+  }
+  return [...new Set(slots)].sort((a, b) => key(a) - key(b))
+}
+
+/** '12/24 저녁' → '12/24(목) 저녁' */
+export function slotLabel(slot: string): string {
+  const parsed = parseSlot(slot)
+  return parsed ? `${SEASON.month}/${parsed.day}(${weekdayOf(parsed.day)}) ${parsed.time}` : slot
+}
+
 export const TALK_STYLE_OPTIONS = [
   '주도하는 편',
   '들어주는 편',
@@ -99,10 +137,16 @@ export const TALK_STYLE_OPTIONS = [
   '천천히 친해지는 편',
   '한 주제 딥다이브',
 ]
-export const MBTI_OPTIONS = [
-  'ISTJ', 'ISFJ', 'INFJ', 'INTJ', 'ISTP', 'ISFP', 'INFP', 'INTP',
-  'ESTP', 'ESFP', 'ENFP', 'ENTP', 'ESTJ', 'ESFJ', 'ENFJ', 'ENTJ',
+// MBTI: 네 쌍에서 하나씩 고름
+export const MBTI_PAIRS: { key: string; options: [{ letter: string; label: string }, { letter: string; label: string }] }[] = [
+  { key: '에너지', options: [{ letter: 'E', label: '외향' }, { letter: 'I', label: '내향' }] },
+  { key: '인식', options: [{ letter: 'S', label: '감각' }, { letter: 'N', label: '직관' }] },
+  { key: '판단', options: [{ letter: 'T', label: '사고' }, { letter: 'F', label: '감정' }] },
+  { key: '생활', options: [{ letter: 'J', label: '계획' }, { letter: 'P', label: '즉흥' }] },
 ]
+// 자기소개서 이름 예시
+export const CARD_TITLE_EXAMPLES = ['러닝 모임용', '보드게임 모임용', '전시 메이트용', '맛집 탐방용']
+export const MAX_CARDS = 6
 export const REGION_CHIPS = ['서울', '경기', '인천', '부산', '대구', '대전', '광주', '그 외']
 
 export const GENDER_LABEL = { male: '남성', female: '여성', other: '기타' } as const

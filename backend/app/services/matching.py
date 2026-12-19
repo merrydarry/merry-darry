@@ -10,10 +10,9 @@ from sqlalchemy import func, or_, select, text, update
 from sqlalchemy.orm import Session
 
 from ..config import settings
-from ..models import Match, Meeting, MeetingMessage, Rudolph, User, utcnow
-from ..security import open_token
+from ..models import IntroCard, Match, Meeting, MeetingMessage, Rudolph, User, utcnow
 from ..serializers import ACTIVE_STATUSES, load_pairs
-from . import agent, embeddings, llm, mailer, memory, notify
+from . import agent, embeddings, intro_cards, llm, mailer, memory, notify
 from .cards import Owner, owner_card
 
 log = logging.getLogger("merrydarry.matching")
@@ -66,13 +65,20 @@ def count_candidates(db: Session, me: User, my_rudolph: Rudolph) -> int:
     )
 
 
-def find_candidates(db: Session, me: User, my_rudolph: Rudolph, limit: int = 3) -> list[tuple[User, Rudolph, float]]:
-    """내 이상형(want) ↔ 상대(self), 상대 이상형 ↔ 나(self) 양방향 코사인 유사도 평균으로 정렬"""
-    if my_rudolph.self_vec is None or my_rudolph.want_vec is None:
+def find_candidates(
+    db: Session, me: User, my_rudolph: Rudolph, limit: int = 3, card: Optional[IntroCard] = None
+) -> list[tuple[User, Rudolph, float]]:
+    """내 이상형(want) ↔ 상대(self), 상대 이상형 ↔ 나(self) 양방향 코사인 유사도 평균으로 정렬
+
+    - card: 이번에 들려 보내는 자기소개서 (내 쪽 벡터는 그 소개서의 것 사용)
+    - 상대 쪽은 그 주인의 기본 소개서(= 루돌프의 벡터)
+    """
+    self_vec, want_vec = intro_cards.vectors(card, my_rudolph)
+    if self_vec is None or want_vec is None:
         return []
     raw = (
-        (1 - Rudolph.self_vec.cosine_distance(my_rudolph.want_vec))
-        + (1 - Rudolph.want_vec.cosine_distance(my_rudolph.self_vec))
+        (1 - Rudolph.self_vec.cosine_distance(want_vec))
+        + (1 - Rudolph.want_vec.cosine_distance(self_vec))
     ) / 2
     stmt = (
         select(User, Rudolph, raw.label("raw")).join(Rudolph, Rudolph.user_id == User.id).where(*_eligible(me))
@@ -90,10 +96,19 @@ def active_meeting_for(db: Session, user_id: str) -> Optional[Meeting]:
     ).scalar_one_or_none()
 
 
-def create_meeting(db: Session, me: User, partner: User, similarity: float) -> Meeting:
+def create_meeting(
+    db: Session, me: User, partner: User, similarity: float, card: Optional[IntroCard] = None
+) -> Meeting:
+    """card: 출근시킨 주인이 고른 자기소개서 (없으면 기본 소개서), 상대는 기본 소개서로 응대"""
+    my_card = card or intro_cards.ensure_default(db, me)
+    partner_card = intro_cards.ensure_default(db, partner)
     meeting = Meeting(
         a_user_id=me.id,
         b_user_id=partner.id,
+        a_card_id=my_card.id,
+        a_card_title=my_card.title,
+        b_card_id=partner_card.id,
+        b_card_title=partner_card.title,
         status="running",
         turn=0,
         max_turns=settings.meeting_turns,
@@ -130,7 +145,13 @@ def _owners(db: Session, meeting: Meeting) -> tuple[Owner, Owner, User, User]:
     pairs = load_pairs(db, [meeting.a_user_id, meeting.b_user_id])
     a_user, a_rud = pairs[meeting.a_user_id]
     b_user, b_rud = pairs[meeting.b_user_id]
-    return owner_card(a_user, a_rud), owner_card(b_user, b_rud), a_user, b_user
+    # - 각자 들고 온 소개서로만 주인을 소개
+    # - 그 사이 소개서가 지워졌으면 기본 소개서로 대신함
+    cards = intro_cards.by_ids(db, [meeting.a_card_id, meeting.b_card_id])
+    defaults = intro_cards.default_cards(db, [meeting.a_user_id, meeting.b_user_id])
+    a_card = cards.get(meeting.a_card_id or "") or defaults.get(a_user.id)
+    b_card = cards.get(meeting.b_card_id or "") or defaults.get(b_user.id)
+    return owner_card(a_user, a_rud, a_card), owner_card(b_user, b_rud, b_card), a_user, b_user
 
 
 def _transcript(db: Session, meeting_id: str) -> list[dict[str, str]]:
@@ -152,9 +173,9 @@ def _step_turn(db: Session, meeting: Meeting) -> None:
         return
     speaker, listener = (a, b) if turn % 2 == 0 else (b, a)
 
-    # RAG: 상대 비서의 직전 발언으로 '말하는 쪽 주인'의 기억만 검색
+    # RAG: 상대 비서의 직전 발언으로 '말하는 쪽 주인'의 기억만 검색 (소개서 조각은 들고 온 소개서의 것만)
     query = transcript[-1]["content"] if transcript else OPENING_QUERY
-    chunks = memory.retrieve(db, speaker.user_id, query, k=4)
+    chunks = memory.retrieve(db, speaker.user_id, query, k=4, card_id=speaker.extra.get("card_id"))
     db.commit()  # LLM 호출 동안 트랜잭션을 열어 두지 않음
 
     line, engine = agent.speak(speaker, listener, transcript, turn, meeting.max_turns, chunks)
@@ -205,8 +226,9 @@ def _send_match_mails(db: Session, meeting: Meeting, match: Match, a: Owner, b: 
     names = {a.user_id: a.rudolph_name, b.user_id: b.rudolph_name}
     sides = [(a_user, a, b, meeting.verdict_a), (b_user, b, a, meeting.verdict_b)]
     for owner_user, mine, theirs, verdict in sides:
-        # 메일에는 버튼 하나만: 웹으로 들어와 상대 사진과 대화록을 보고 그 자리에서 결재
-        open_url = f"{settings.app_url}/open?token={open_token(owner_user.id, match.id)}"
+        # - 메일에는 버튼 하나만: 웹으로 들어와 대화록을 보고 그 자리에서 결재 (사진은 둘 다 수락한 뒤 공개)
+        # - 링크에는 로그인 정보 없음: 로그인하지 않은 상태면 구글 로그인 뒤 이 화면으로 이동
+        open_url = f"{settings.app_url}/matches/{match.id}?from=mail"
         subject, html, plain = mailer.match_mail(
             owner_nickname=mine.nickname,
             my_rudolph=mine.rudolph_name,
@@ -222,6 +244,7 @@ def _send_match_mails(db: Session, meeting: Meeting, match: Match, a: Owner, b: 
             my_id=mine.user_id,
             names=names,
             open_url=open_url,
+            card_title=str(mine.extra.get("card_title") or ""),
         )
         mailer.deliver(db, owner_user, subject, html, plain, match_id=match.id)
 
@@ -315,6 +338,23 @@ def apply_decision(db: Session, match: Match, user_id: str, decision: str) -> No
         match.b_decision, match.b_decided_at = decision, utcnow()
     _resolve(db, match)
     db.flush()
+
+
+def leave(db: Session, match: Match, user_id: str) -> bool:
+    """대화방 나가기: 성사된(connected) 매칭을 한쪽이 종료 → 연락처·사진·대화가 양쪽 모두에게 다시 잠김
+
+    - 종료는 되돌릴 수 없음
+    - 반환값: 이번 호출로 종료되었는지 여부
+    """
+    _lock(db, match)
+    if match.status != "connected" or user_id not in (match.a_user_id, match.b_user_id):
+        return False
+    match.status = "ended"
+    match.ended_by = user_id
+    match.ended_at = utcnow()
+    db.flush()
+    notify.match_ended(db, match)
+    return True
 
 
 def settle_demo(db: Session, match: Match) -> None:

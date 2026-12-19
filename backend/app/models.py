@@ -36,6 +36,8 @@ class User(Base):
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     email: Mapped[str] = mapped_column(String(255), unique=True, index=True)
+    # 구글 계정 식별자(sub) — 데모 주민과 아직 구글로 로그인하지 않은 예전 계정은 NULL
+    google_sub: Mapped[Optional[str]] = mapped_column(String(255), unique=True, index=True, nullable=True)
     nickname: Mapped[str] = mapped_column(String(40))
     gender: Mapped[str] = mapped_column(String(10), default="other")
     seeking: Mapped[str] = mapped_column(String(10), default="any")
@@ -74,9 +76,13 @@ class MemoryChunk(Base):
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), index=True)
-    source: Mapped[str] = mapped_column(String(16), default="profile")  # 'profile' | 'doc'
+    source: Mapped[str] = mapped_column(String(16), default="profile")  # 'profile' | 'doc' | 'card'
     doc_id: Mapped[Optional[str]] = mapped_column(
         String(36), ForeignKey("documents.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    # source='card'일 때만 값 있음 (그 소개서를 들고 간 미팅에서만 검색)
+    card_id: Mapped[Optional[str]] = mapped_column(
+        String(36), ForeignKey("intro_cards.id", ondelete="CASCADE"), nullable=True, index=True
     )
     label: Mapped[str] = mapped_column(String(255), default="프로필")
     content: Mapped[str] = mapped_column(Text)
@@ -99,6 +105,12 @@ class Meeting(Base):
     turn: Mapped[int] = mapped_column(Integer, default=0)
     max_turns: Mapped[int] = mapped_column(Integer, default=8)
     similarity: Mapped[float] = mapped_column(Float, default=0.0)
+    # - 각자 들고 온 자기소개서 (a: 출근시킨 주인이 고른 것, b: 상대의 기본 소개서)
+    # - 소개서가 지워져도 보고서에 남도록 이름을 함께 기록
+    a_card_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    b_card_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    a_card_title: Mapped[Optional[str]] = mapped_column(String(60), nullable=True)
+    b_card_title: Mapped[Optional[str]] = mapped_column(String(60), nullable=True)
     verdict_a: Mapped[Optional[dict[str, Any]]] = mapped_column(JSONB, nullable=True)
     verdict_b: Mapped[Optional[dict[str, Any]]] = mapped_column(JSONB, nullable=True)
     plan: Mapped[Optional[dict[str, Any]]] = mapped_column(JSONB, nullable=True)
@@ -136,9 +148,12 @@ class Match(Base):
     # - 데모 주민은 실제 주인의 수락 시각 기준으로 조금 뒤에 응답
     a_decided_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     b_decided_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
-    status: Mapped[str] = mapped_column(String(10), default="pending")  # pending | connected | declined
+    # pending → connected | declined, connected → ended (한쪽이 대화방을 나감)
+    status: Mapped[str] = mapped_column(String(10), default="pending")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     connected_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    ended_by: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
+    ended_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class ChatMessage(Base):
@@ -184,6 +199,46 @@ class Photo(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
+# ── 자기소개서 ──────────────────────────────────────────────────────────────
+
+
+class IntroCard(Base):
+    """목적별 자기소개서 한 장 = 소개 문구 + 강조할 점(취미·가치관) + 사진
+
+    - 이름·나이·직업 같은 기본 정보는 users.profile에 있고 모든 소개서가 공유
+    - 기본 소개서(is_default): 온보딩 답변으로 생성, users.profile의 intro·hobbies·values와 항상 같은 내용
+    - 기본 소개서의 사진은 photos, 그 밖의 소개서가 따로 올린 사진은 card_photos
+    """
+
+    __tablename__ = "intro_cards"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    title: Mapped[str] = mapped_column(String(60))
+    intro: Mapped[str] = mapped_column(Text, default="")
+    hobbies: Mapped[list[str]] = mapped_column(JSONB, default=list)
+    values: Mapped[list[str]] = mapped_column(JSONB, default=list)
+    is_default: Mapped[bool] = mapped_column(Boolean, default=False)
+    # 궁합 계산용 (기본 소개서는 rudolphs의 벡터와 같은 값)
+    self_vec: Mapped[Optional[list[float]]] = mapped_column(Vector(EMBED_DIM), nullable=True)
+    want_vec: Mapped[Optional[list[float]]] = mapped_column(Vector(EMBED_DIM), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class CardPhoto(Base):
+    """기본 소개서가 아닌 소개서에 따로 올린 사진 (없으면 기본 사진 사용)"""
+
+    __tablename__ = "card_photos"
+
+    card_id: Mapped[str] = mapped_column(String(36), ForeignKey("intro_cards.id", ondelete="CASCADE"), primary_key=True)
+    user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    key: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    mime: Mapped[str] = mapped_column(String(32))
+    data: Mapped[bytes] = mapped_column(LargeBinary)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 # ── 내 루돌프와 대화 (HITL 수정) ────────────────────────────────────────────
 
 
@@ -193,7 +248,8 @@ class AssistantProposal(Base):
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), index=True)
     summary: Mapped[str] = mapped_column(Text, default="")
-    # [{field, label, before, after, value}] — value는 승인 시 실제로 반영할 값(문자열 또는 문자열 목록)
+    # - [{field, label, before, after, value}] — value는 승인 시 실제로 반영할 값(문자열 또는 문자열 목록)
+    # - 자기소개서 제안은 항목마다 card(대상 소개서 id, 새로 만들면 'new')가 붙음
     changes: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, default=list)
     status: Mapped[str] = mapped_column(String(10), default="pending")  # pending | approved | rejected | expired
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
@@ -244,6 +300,8 @@ class EventParticipant(Base):
 
     event_id: Mapped[str] = mapped_column(String(36), ForeignKey("events.id", ondelete="CASCADE"), primary_key=True)
     user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True, index=True)
+    # 이 모임에 들고 온 자기소개서 (없으면 기본 소개서)
+    card_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
@@ -252,7 +310,7 @@ class Notification(Base):
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), index=True)
-    # event_suggestion | event_joined | event_cancelled | match_created | match_connected | match_declined
+    # event_suggestion | event_joined | event_cancelled | match_created | match_connected | match_declined | match_ended
     kind: Mapped[str] = mapped_column(String(24), index=True)
     title: Mapped[str] = mapped_column(String(200))
     body: Mapped[str] = mapped_column(Text, default="")

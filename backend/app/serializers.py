@@ -7,8 +7,9 @@ from typing import Any, Iterable, Optional
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from .models import ChatMessage, Document, Match, Meeting, MeetingMessage, Outbox, Photo, Rudolph, User
+from .models import ChatMessage, Document, IntroCard, Match, Meeting, MeetingMessage, Outbox, Photo, Rudolph, User
 from .profile import DEFAULT_STYLE, TONES, normalise_profile, normalise_style
+from .services import intro_cards
 from .services.cards import briefing_is_current
 
 ACTIVE_STATUSES = ("running", "judging", "planning")
@@ -91,20 +92,29 @@ def me_out(db: Session, user: User) -> dict[str, Any]:
             {"id": d.id, "filename": d.filename, "chunks": d.chunks, "chars": d.chars, "created_at": iso(d.created_at)}
             for d in docs
         ],
+        # 자기소개서 (기본 소개서가 맨 앞)
+        "cards": intro_cards.cards_out(db, user),
     }
 
 
-def _one_liner(user: User, rudolph: Rudolph) -> str:
-    if _briefing_trusted(user, rudolph) and rudolph.briefing.get("one_liner"):
-        return str(rudolph.briefing["one_liner"])
+def _one_liner(user: User, rudolph: Rudolph, card: Optional[IntroCard] = None) -> str:
     p = normalise_profile(user.profile)
+    hobbies = p["hobbies"]
+    if card is not None and not card.is_default:
+        # 다른 소개서를 들고 온 자리: 기본 소개서를 보고 쓴 브리핑 문구는 사용 안 함
+        hobbies = [str(x) for x in (card.hobbies or [])]
+    elif _briefing_trusted(user, rudolph) and rudolph.briefing.get("one_liner"):
+        return str(rudolph.briefing["one_liner"])
     bits = [p["job"]] if p["job"] else []
-    if p["hobbies"]:
-        bits.append(f"{p['hobbies'][0]} 좋아함")
+    if hobbies:
+        bits.append(f"{hobbies[0]} 좋아함")
     return ", ".join(bits) or "루돌프가 아직 주인님을 파악 중입니다"
 
 
-def public_rudolph(user: User, rudolph: Rudolph, me_id: Optional[str], in_meeting: bool) -> dict[str, Any]:
+def public_rudolph(
+    user: User, rudolph: Rudolph, me_id: Optional[str], in_meeting: bool, card: Optional[IntroCard] = None
+) -> dict[str, Any]:
+    """card: 그 자리에 들고 온 자기소개서 (한 줄 소개를 그 소개서 기준으로 작성)"""
     p = normalise_profile(user.profile)
     return {
         "user_id": user.id,
@@ -112,7 +122,7 @@ def public_rudolph(user: User, rudolph: Rudolph, me_id: Optional[str], in_meetin
         "rudolph_name": rudolph.name,
         "style": normalise_style(rudolph.style),
         "tone": rudolph.tone if rudolph.tone in TONES else "formal",
-        "one_liner": _one_liner(user, rudolph),
+        "one_liner": _one_liner(user, rudolph, card),
         "job": p["job"],
         "region": p["region"],
         "age": p["age"],
@@ -121,6 +131,31 @@ def public_rudolph(user: User, rudolph: Rudolph, me_id: Optional[str], in_meetin
         "is_me": user.id == me_id,
         "status": "meeting" if in_meeting else "idle",
     }
+
+
+def meeting_cards(db: Session, meetings: Iterable[Optional[Meeting]]) -> dict[str, IntroCard]:
+    """card_id → 미팅에 들고 간 자기소개서 (지워진 소개서는 빠짐)"""
+    return intro_cards.by_ids(db, [cid for m in meetings if m is not None for cid in (m.a_card_id, m.b_card_id)])
+
+
+def meeting_person(
+    user: User,
+    rudolph: Rudolph,
+    me_id: Optional[str],
+    in_meeting: bool,
+    card_id: Optional[str],
+    cards: dict[str, IntroCard],
+) -> dict[str, Any]:
+    """미팅·매칭에 나오는 한 사람: 한 줄 소개를 그 자리에 들고 간 소개서 기준으로 작성
+
+    - 다른 소개서의 내용(기본 소개서로 쓴 브리핑 등)이 상대에게 새지 않게 하기 위함
+    - 들고 간 소개서가 지워졌으면 직업만 표시
+    """
+    card = cards.get(card_id or "")
+    out = public_rudolph(user, rudolph, me_id, in_meeting, card=card)
+    if card_id and card is None:
+        out["one_liner"] = normalise_profile(user.profile)["job"] or ""
+    return out
 
 
 def load_pairs(db: Session, user_ids: Iterable[str]) -> dict[str, tuple[User, Rudolph]]:
@@ -168,8 +203,11 @@ def meeting_out(
     pairs: Optional[dict[str, tuple[User, Rudolph]]] = None,
     busy: Optional[set[str]] = None,
     match_id: Optional[str] = "__lookup__",
+    cards: Optional[dict[str, IntroCard]] = None,
 ) -> dict[str, Any]:
     pairs = pairs or load_pairs(db, [meeting.a_user_id, meeting.b_user_id])
+    if cards is None:
+        cards = meeting_cards(db, [meeting])
     active = meeting.status in ACTIVE_STATUSES
     if busy is None:
         busy = {meeting.a_user_id, meeting.b_user_id} if active else busy_user_ids(db, [meeting.a_user_id, meeting.b_user_id])
@@ -183,12 +221,16 @@ def meeting_out(
         messages = [message_out(m) for m in rows]
     if match_id == "__lookup__":
         match_id = db.execute(select(Match.id).where(Match.meeting_id == meeting.id)).scalar_one_or_none()
+    # 내가 들려 보낸(또는 내 루돌프가 들고 응대한) 자기소개서 — 보고서에 기록
+    my_card_title = (
+        meeting.a_card_title if me_id == meeting.a_user_id else meeting.b_card_title if me_id == meeting.b_user_id else None
+    )
     return {
         "id": meeting.id,
         "room_no": meeting.room_no,
         "status": meeting.status,
-        "a": public_rudolph(a_user, a_rud, me_id, a_user.id in busy),
-        "b": public_rudolph(b_user, b_rud, me_id, b_user.id in busy),
+        "a": meeting_person(a_user, a_rud, me_id, a_user.id in busy, meeting.a_card_id, cards),
+        "b": meeting_person(b_user, b_rud, me_id, b_user.id in busy, meeting.b_card_id, cards),
         "turn": meeting.turn,
         "max_turns": meeting.max_turns,
         "similarity": int(round(meeting.similarity or 0)),
@@ -198,6 +240,7 @@ def meeting_out(
         "plan": meeting.plan,
         "score": meeting.score,
         "match_id": match_id,
+        "my_card": {"title": my_card_title} if my_card_title else None,
         "engine": meeting.engine,
         "created_at": iso(meeting.created_at),
         "finished_at": iso(meeting.finished_at),
@@ -215,6 +258,11 @@ def chat_list(db: Session, match_id: str) -> list[dict[str, Any]]:
     return [chat_out(m) for m in rows]
 
 
+def card_photo_lookup(db: Session, cards: dict[str, IntroCard]) -> dict[str, Optional[str]]:
+    """card_id → 사진 주소 (미팅에 들고 간 소개서들의 사진)"""
+    return intro_cards.photo_urls(db, cards.values())
+
+
 def match_out(
     db: Session,
     match: Match,
@@ -222,11 +270,25 @@ def match_out(
     meeting: Optional[Meeting] = None,
     pairs: Optional[dict[str, tuple[User, Rudolph]]] = None,
     photos: Optional[dict[str, str]] = None,
+    card_photos: Optional[dict[str, Optional[str]]] = None,
+    cards: Optional[dict[str, IntroCard]] = None,
 ) -> dict[str, Any]:
     meeting = meeting or db.get(Meeting, match.meeting_id)
     pairs = pairs or load_pairs(db, [match.a_user_id, match.b_user_id])
     if photos is None:
         photos = photo_urls(db, [match.a_user_id, match.b_user_id])
+    if cards is None:
+        cards = meeting_cards(db, [meeting])
+    if card_photos is None:
+        card_photos = card_photo_lookup(db, cards)
+
+    def photo_of(user_id: str) -> Optional[str]:
+        """그 미팅에 들고 간 소개서의 사진 (소개서가 지워졌으면 기본 사진)"""
+        return card_photos.get(card_id_of(user_id) or "") or photos.get(user_id)
+
+    def card_id_of(user_id: str) -> Optional[str]:
+        return (meeting.a_card_id if user_id == match.a_user_id else meeting.b_card_id) if meeting else None
+
     i_am_a = match.a_user_id == me.id
     partner_id = match.b_user_id if i_am_a else match.a_user_id
     me_user, me_rud = pairs[me.id]
@@ -234,13 +296,14 @@ def match_out(
     busy = busy_user_ids(db, [me.id, partner_id])
     my_verdict = (meeting.verdict_a if i_am_a else meeting.verdict_b) if meeting else None
     connected = match.status == "connected"
+    my_card_title = (meeting.a_card_title if i_am_a else meeting.b_card_title) if meeting else None
     return {
         "id": match.id,
         "meeting_id": match.meeting_id,
         "room_no": meeting.room_no if meeting else 0,
         "status": match.status,
-        "me": public_rudolph(me_user, me_rud, me.id, me.id in busy),
-        "partner": public_rudolph(partner_user, partner_rud, me.id, partner_id in busy),
+        "me": meeting_person(me_user, me_rud, me.id, me.id in busy, card_id_of(me.id), cards),
+        "partner": meeting_person(partner_user, partner_rud, me.id, partner_id in busy, card_id_of(partner_id), cards),
         "my_decision": match.a_decision if i_am_a else match.b_decision,
         "partner_decision": match.b_decision if i_am_a else match.a_decision,
         "score": int(meeting.score or 0) if meeting else 0,
@@ -249,9 +312,13 @@ def match_out(
         # 연락처는 양쪽 주인이 모두 수락해 connected가 된 뒤에만 노출
         "partner_contact": (partner_user.contact or "연락처 미등록") if connected else None,
         "my_contact": me_user.contact or "",
-        # 사진은 매칭 화면에서만, 매칭이 살아 있는 동안(pending·connected)만 당사자에게 공개
-        "partner_photo_url": None if match.status == "declined" else photos.get(partner_id),
-        "my_photo_url": photos.get(me.id),
+        # 사진도 연락처와 같은 잠금: 양쪽이 모두 수락한 뒤에만 공개, 대화방을 나가면 다시 비공개
+        "partner_photo_url": photo_of(partner_id) if connected else None,
+        "my_photo_url": photo_of(me.id),
+        "my_card": {"title": my_card_title} if my_card_title else None,
+        # 대화방 나가기 (status == 'ended')
+        "ended_by_me": match.status == "ended" and match.ended_by == me.id,
+        "ended_at": iso(match.ended_at),
         "partner_gender": partner_user.gender if partner_user.gender in ("male", "female", "other") else "other",
         "created_at": iso(match.created_at),
         "connected_at": iso(match.connected_at),
@@ -261,8 +328,9 @@ def match_out(
 def match_detail_out(db: Session, match: Match, me: User) -> dict[str, Any]:
     meeting = db.get(Meeting, match.meeting_id)
     pairs = load_pairs(db, [match.a_user_id, match.b_user_id])
-    out = match_out(db, match, me, meeting=meeting, pairs=pairs)
-    out["meeting"] = meeting_out(db, meeting, me.id, with_messages=True, pairs=pairs, match_id=match.id)
+    cards = meeting_cards(db, [meeting])
+    out = match_out(db, match, me, meeting=meeting, pairs=pairs, cards=cards)
+    out["meeting"] = meeting_out(db, meeting, me.id, with_messages=True, pairs=pairs, match_id=match.id, cards=cards)
     # 주인끼리의 대화는 연락처와 함께, 양쪽이 수락한 뒤에만 노출
     out["chat"] = chat_list(db, match.id) if match.status == "connected" else []
     mail = db.execute(

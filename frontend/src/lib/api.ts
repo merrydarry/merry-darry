@@ -20,7 +20,6 @@ export type Profile = {
   dealbreakers: string
   christmas_wish: string
   availability: string[]
-  budget: string
   talk_style: string
 }
 
@@ -41,6 +40,23 @@ export type DocumentInfo = {
   created_at: string
 }
 
+/** 자기소개서 한 장 = 소개 문구 + 강조할 점(취미·가치관) + 사진 (이름·나이·직업은 모든 소개서가 공유) */
+export type IntroCard = {
+  id: string
+  title: string
+  intro: string
+  hobbies: string[]
+  values: string[]
+  /** 온보딩 답변으로 만든 첫 소개서 (프로필의 자기소개·취미·가치관과 같은 내용, 지울 수 없음) */
+  is_default: boolean
+  photo_url: string | null
+  /** 이 소개서만의 사진을 올렸는지 여부 (false면 기본 사진 사용) */
+  own_photo: boolean
+}
+export type IntroCardInput = { title: string; intro: string; hobbies: string[]; values: string[] }
+/** 어떤 소개서로 다녀왔는지에 대한 기록 */
+export type CardRef = { title: string }
+
 export type Me = {
   id: string
   email: string
@@ -49,11 +65,13 @@ export type Me = {
   seeking: 'male' | 'female' | 'any'
   contact: string
   onboarded: boolean
-  /** 프로필 사진 (성사된 상대에게만 공개), 없으면 null */
+  /** 프로필 사진 = 기본 소개서의 사진 (소개팅은 둘 다 수락한 뒤, 모임은 참여한 사람끼리만 공개), 없으면 null */
   photo_url: string | null
   profile: Profile
   rudolph: { name: string; style: RudolphStyle; tone: Tone; briefing: Briefing }
   documents: DocumentInfo[]
+  /** 자기소개서 (기본 소개서가 맨 앞, 채용 전에는 빈 배열) */
+  cards: IntroCard[]
 }
 
 export type PublicRudolph = {
@@ -95,7 +113,6 @@ export type Plan = {
   time: string
   place: string
   activity: string
-  budget: string
   note: string
 } | null
 
@@ -115,6 +132,8 @@ export type Meeting = {
   plan: Plan
   score: number | null
   match_id: string | null
+  /** 내 루돌프가 이 미팅에 들고 간 자기소개서 */
+  my_card: CardRef | null
   engine: 'claude' | 'mock'
   created_at: string
   finished_at: string | null
@@ -125,7 +144,8 @@ export type Match = {
   id: string
   meeting_id: string
   room_no: number
-  status: 'pending' | 'connected' | 'declined'
+  /** pending → connected | declined, connected → ended(한쪽이 대화방을 나감) */
+  status: 'pending' | 'connected' | 'declined' | 'ended'
   me: PublicRudolph
   partner: PublicRudolph
   my_decision: Decision
@@ -135,10 +155,13 @@ export type Match = {
   headline: string
   partner_contact: string | null
   my_contact: string
-  /** 성사된 뒤에만 전달됨, 데모 주민은 null → 일러스트로 대체 */
+  /** 둘 다 수락한 뒤(connected)에만 전달됨, 데모 주민은 null → 일러스트로 대체 */
   partner_photo_url: string | null
   my_photo_url: string | null
   partner_gender: Me['gender']
+  my_card: CardRef | null
+  ended_by_me: boolean
+  ended_at: string | null
   created_at: string
   connected_at: string | null
 }
@@ -155,6 +178,8 @@ export type Health = {
   model: string
   embeddings: 'voyage' | 'local'
   smtp: boolean
+  /** 서버에 구글 OAuth 클라이언트 ID가 등록되어 있는지 */
+  google_login: boolean
   residents: number
 }
 export type Village = {
@@ -200,6 +225,10 @@ export type AssistantState = { messages: AssistantMessage[]; stats: AssistantSta
 
 // ── 커뮤니티 · 알림 ────────────────────────────────────────
 export type EventStatus = 'open' | 'full' | 'ended' | 'cancelled'
+/** 모임 참가자: card는 보는 사람이 그 모임에 참여했을 때만 전달 (그 참가자가 고른 소개서의 사진과 소개) */
+export type EventPerson = PublicRudolph & {
+  card: { intro: string; hobbies: string[]; values: string[]; photo_url: string | null } | null
+}
 export type CommunityEvent = {
   id: string
   title: string
@@ -211,10 +240,14 @@ export type CommunityEvent = {
   place: string
   capacity: number
   joined_count: number
-  host: PublicRudolph
-  participants: PublicRudolph[]
+  host: EventPerson
+  participants: EventPerson[]
   is_host: boolean
   joined: boolean
+  /** 내가 이 모임에 들고 온 소개서 */
+  my_card: { id: string; title: string; is_default: boolean } | null
+  /** 루돌프가 이 모임에 추천하는 소개서 (열려 있는 모임에만) */
+  card_pick: { card_id: string; title: string; reason: string } | null
   status: EventStatus
   /** 내 루돌프가 이 모임을 제안했을 때만 */
   suggestion: { reason: string; score: number } | null
@@ -229,6 +262,7 @@ export type EventInput = {
   time: string
   place: string
   capacity: number
+  card_id?: string
 }
 export type NotificationKind =
   | 'event_suggestion'
@@ -237,6 +271,7 @@ export type NotificationKind =
   | 'match_created'
   | 'match_connected'
   | 'match_declined'
+  | 'match_ended'
 export type Notification = {
   id: string
   kind: NotificationKind
@@ -307,12 +342,11 @@ const json = (body: unknown) => JSON.stringify(body)
 export const api = {
   health: () => request<Health>('/health'),
 
-  signup: (email: string, nickname: string) =>
-    request<{ token: string; me: Me }>('/auth/signup', { method: 'POST', body: json({ email, nickname }) }),
-  login: (email: string) =>
-    request<{ token?: string; me?: Me; sent?: boolean }>('/auth/login', { method: 'POST', body: json({ email }) }),
-  magic: (token: string) =>
-    request<{ token: string; me: Me }>('/auth/magic', { method: 'POST', body: json({ token }) }),
+  /** 구글 로그인 버튼을 그릴 때 쓰는 공개 설정 */
+  authConfig: () => request<{ google_client_id: string }>('/auth/config'),
+  /** 구글 ID 토큰으로 로그인 (처음 온 계정이면 가입) */
+  googleLogin: (credential: string) =>
+    request<{ token: string; me: Me; created: boolean }>('/auth/google', { method: 'POST', body: json({ credential }) }),
 
   me: () => request<Me>('/me'),
   updateMe: (body: MeUpdate) => request<Me>('/me', { method: 'PUT', body: json(body) }),
@@ -329,8 +363,24 @@ export const api = {
   },
   briefing: () => request<Me>('/me/briefing', { method: 'POST' }),
 
+  createCard: (body: IntroCardInput) => request<Me>('/me/cards', { method: 'POST', body: json(body) }),
+  updateCard: (id: string, body: Partial<IntroCardInput>) =>
+    request<Me>(`/me/cards/${id}`, { method: 'PUT', body: json(body) }),
+  deleteCard: (id: string) => request<Me>(`/me/cards/${id}`, { method: 'DELETE' }),
+  uploadCardPhoto: (id: string, file: Blob, filename = 'photo.jpg') => {
+    const form = new FormData()
+    form.append('file', file, filename)
+    return request<Me>(`/me/cards/${id}/photo`, { method: 'POST', body: form })
+  },
+  deleteCardPhoto: (id: string) => request<Me>(`/me/cards/${id}/photo`, { method: 'DELETE' }),
+
   village: () => request<Village>('/village'),
-  scout: () => request<{ meeting: Meeting; candidates: Candidate[] }>('/scout', { method: 'POST' }),
+  /** cardId: 들려 보낼 자기소개서 (없으면 기본 소개서) */
+  scout: (cardId?: string) =>
+    request<{ meeting: Meeting; candidates: Candidate[] }>('/scout', {
+      method: 'POST',
+      body: json(cardId ? { card_id: cardId } : {}),
+    }),
 
   meetings: () => request<Meeting[]>('/meetings'),
   meeting: (id: string) => request<Meeting>(`/meetings/${id}`),
@@ -340,18 +390,12 @@ export const api = {
   match: (id: string) => request<MatchDetail>(`/matches/${id}`),
   decide: (id: string, decision: 'accepted' | 'declined') =>
     request<MatchDetail>(`/matches/${id}/decision`, { method: 'POST', body: json({ decision }) }),
-  decideByToken: (token: string) =>
-    request<{ token: string; match_id: string; decision: string }>('/matches/decide-by-token', {
-      method: 'POST',
-      body: json({ token }),
-    }),
   chat: (id: string) => request<ChatMessage[]>(`/matches/${id}/chat`),
   sendChat: (id: string, content: string) =>
     request<ChatMessage[]>(`/matches/${id}/chat`, { method: 'POST', body: json({ content }) }),
   demoReply: (id: string) => request<ChatMessage[]>(`/matches/${id}/chat/demo-reply`, { method: 'POST' }),
-
-  openByToken: (token: string) =>
-    request<{ token: string; match_id: string }>('/matches/open-by-token', { method: 'POST', body: json({ token }) }),
+  /** 대화방 나가기: 성사된 매칭 종료 (되돌릴 수 없음) */
+  leaveMatch: (id: string) => request<MatchDetail>(`/matches/${id}/leave`, { method: 'POST' }),
 
   outbox: () => request<OutboxMail[]>('/outbox'),
 
@@ -365,7 +409,9 @@ export const api = {
   event: (id: string) => request<CommunityEvent>(`/events/${id}`),
   createEvent: (body: EventInput) =>
     request<{ event: CommunityEvent; notified: number; invited: PublicRudolph[] }>('/events', { method: 'POST', body: json(body) }),
-  joinEvent: (id: string) => request<CommunityEvent>(`/events/${id}/join`, { method: 'POST' }),
+  /** cardId: 이 모임에 들고 갈 자기소개서 (이미 참여 중이면 소개서만 교체) */
+  joinEvent: (id: string, cardId?: string) =>
+    request<CommunityEvent>(`/events/${id}/join`, { method: 'POST', body: json(cardId ? { card_id: cardId } : {}) }),
   leaveEvent: (id: string) => request<CommunityEvent>(`/events/${id}/join`, { method: 'DELETE' }),
   cancelEvent: (id: string) => request<void>(`/events/${id}`, { method: 'DELETE' }),
   scoutEvents: () => request<{ suggestions: CommunityEvent[]; created: number }>('/events/scout', { method: 'POST' }),

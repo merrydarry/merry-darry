@@ -7,9 +7,10 @@ from sqlalchemy.orm import Session
 from ..db import get_db
 from ..deps import current_user
 from ..models import ChatMessage, Match, Meeting, User
-from ..schemas import ChatIn, DecisionIn, TokenIn
-from ..security import read_token, session_token
-from ..serializers import chat_list, load_pairs, match_detail_out, match_out, photo_urls
+from ..schemas import ChatIn, DecisionIn
+from ..serializers import (
+    card_photo_lookup, chat_list, load_pairs, match_detail_out, match_out, meeting_cards, photo_urls,
+)
 from ..services import agent, matching
 from ..services.cards import owner_card
 
@@ -44,37 +45,14 @@ def list_matches(user: User = Depends(current_user), db: Session = Depends(get_d
         for m in db.execute(select(Meeting).where(Meeting.id.in_([x.meeting_id for x in matches]))).scalars()
     }
     photos = photo_urls(db, pairs.keys())
-    return [match_out(db, m, user, meeting=meetings.get(m.meeting_id), pairs=pairs, photos=photos) for m in matches]
-
-
-@router.post("/open-by-token")
-def open_by_token(body: TokenIn, db: Session = Depends(get_db)):
-    """메일의 '상대 사진 · 대화록 보러 가기' 버튼 — 결재 없이, 해당 매칭을 열 수 있는 세션 토큰만 반환"""
-    payload = read_token(body.token, "open")
-    if not payload:
-        raise HTTPException(status_code=400, detail="링크가 만료되었거나 올바르지 않습니다.")
-    user = db.get(User, payload["u"])
-    match = db.get(Match, payload.get("m", ""))
-    if user is None or match is None or user.id not in (match.a_user_id, match.b_user_id):
-        raise HTTPException(status_code=404, detail="매칭을 찾을 수 없습니다.")
-    return {"token": session_token(user.id), "match_id": match.id}
-
-
-@router.post("/decide-by-token")
-def decide_by_token(body: TokenIn, db: Session = Depends(get_db)):
-    """메일의 수락/거절 버튼 — 서명된 토큰만으로 결재, 이어서 쓸 세션 토큰 반환"""
-    payload = read_token(body.token, "decide")
-    if not payload or payload.get("d") not in ("accepted", "declined"):
-        raise HTTPException(status_code=400, detail="링크가 만료되었거나 올바르지 않습니다.")
-    user = db.get(User, payload["u"])
-    match = db.get(Match, payload.get("m", ""))
-    if user is None or match is None or user.id not in (match.a_user_id, match.b_user_id):
-        raise HTTPException(status_code=404, detail="매칭을 찾을 수 없습니다.")
-    matching.apply_decision(db, match, user.id, payload["d"])
-    db.commit()
-    matching.settle_demo(db, match)
-    mine = match.a_decision if match.a_user_id == user.id else match.b_decision
-    return {"token": session_token(user.id), "match_id": match.id, "decision": mine}
+    cards = meeting_cards(db, meetings.values())
+    card_photos = card_photo_lookup(db, cards)
+    return [
+        match_out(
+            db, m, user, meeting=meetings.get(m.meeting_id), pairs=pairs, photos=photos, card_photos=card_photos, cards=cards
+        )
+        for m in matches
+    ]
 
 
 @router.get("/{match_id}")
@@ -91,8 +69,19 @@ def decide(match_id: str, body: DecisionIn, user: User = Depends(current_user), 
     return match_detail_out(db, match, user)
 
 
+@router.post("/{match_id}/leave")
+def leave(match_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """대화방 나가기: 성사된 매칭 종료 (연락처·사진·대화가 양쪽 모두에게 다시 잠김, 되돌릴 수 없음)"""
+    match = _my_match(db, match_id, user)
+    if match.status == "pending":
+        raise HTTPException(status_code=400, detail="아직 성사 전인 매칭입니다. 결재에서 거절을 눌러 종료해 주세요.")
+    matching.leave(db, match, user.id)  # 이미 종료된 건이면 아무 동작 없음
+    db.commit()
+    return match_detail_out(db, match, user)
+
+
 # ── 주인끼리의 채팅 ─────────────────────────────────────────────────────────
-# 직접 대화는 연락처와 같은 잠금: 두 주인이 모두 수락해 connected가 된 뒤에만 개방
+# 직접 대화는 연락처와 같은 잠금: 두 주인이 모두 수락해 connected가 된 뒤에만 개방, 한쪽이 나가면 다시 잠금
 
 
 @router.get("/{match_id}/chat")
@@ -106,7 +95,7 @@ def get_chat(match_id: str, user: User = Depends(current_user), db: Session = De
 @router.post("/{match_id}/chat")
 def post_chat(match_id: str, body: ChatIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
     match = _my_match(db, match_id, user)
-    if match.status == "declined":
+    if match.status in ("declined", "ended"):
         raise HTTPException(status_code=403, detail="종료된 매칭에서는 메시지를 보낼 수 없습니다.")
     if match.status != "connected":
         raise HTTPException(status_code=403, detail="두 분이 모두 수락한 뒤에 대화할 수 있습니다.")
