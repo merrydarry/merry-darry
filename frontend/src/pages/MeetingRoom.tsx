@@ -336,6 +336,11 @@ function Room({ id }: { id: string }) {
             대본 모드 · API 키를 넣으면 Claude가 직접 대화합니다
           </Pill>
         )}
+        {meeting.engine === 'instant' && (
+          <Pill tone="gold" className="normal-case">
+            시연 모드 · 미팅을 바로 마치고 매칭 메일을 보냈습니다
+          </Pill>
+        )}
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[1fr_340px]">

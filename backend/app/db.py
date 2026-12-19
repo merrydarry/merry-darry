@@ -40,6 +40,7 @@ _ADDED_COLUMNS: dict[tuple[str, str], str] = {
     ("meetings", "b_card_title"): "VARCHAR(60)",
     ("event_participants", "card_id"): "VARCHAR(36)",
     ("memory_chunks", "card_id"): "VARCHAR(36) REFERENCES intro_cards(id) ON DELETE CASCADE",
+    ("documents", "card_id"): "VARCHAR(36) REFERENCES intro_cards(id) ON DELETE CASCADE",
 }
 
 

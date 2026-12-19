@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowRight, BriefcaseBusiness, CalendarDays, Camera, ChevronRight, MapPin, MessageCircle, Search, Sparkles, X } from 'lucide-react'
+import { ArrowRight, BriefcaseBusiness, CalendarDays, Camera, ChevronRight, Mail, MapPin, MessageCircle, Search, Sparkles, X } from 'lucide-react'
 import { api, ApiError } from '../lib/api'
 import type { Candidate, CommunityEvent, Match, Meeting, PublicRudolph } from '../lib/api'
 import { useAuth } from '../lib/auth'
@@ -12,6 +12,7 @@ import Rudolph from '../components/Rudolph'
 import Village from '../components/Village'
 import { Button, cx, ErrorNote, Pill, ScoreRing, SectionTitle } from '../components/ui'
 
+const INSTANT_KEY = 'merrydarry.instant'
 const SCOUT_LINES = ['마을 주민 명부를 뒤지는 중…', '주인님 취향과 벡터 궁합을 계산하는 중…', '가장 잘 맞을 것 같은 분께 명함을 건네는 중…']
 
 export function meetingStatusLabel(m: Meeting): { text: string; tone: 'nose' | 'gold' | 'pine' | 'frost' } {
@@ -72,9 +73,18 @@ export default function Home() {
   const matches = useQuery({ queryKey: ['matches'], queryFn: api.matches, refetchInterval: 15_000 })
   const events = useQuery({ queryKey: ['events'], queryFn: api.events, staleTime: 20_000 })
 
+  /** 시연 모드: 데모 주민과의 미팅을 바로 마치고 매칭 메일까지 발송 (켜 둔 상태는 이 브라우저에 기억) */
+  const [instant, setInstant] = useState(() => localStorage.getItem(INSTANT_KEY) === '1')
+  const toggleInstant = () => {
+    const next = !instant
+    setInstant(next)
+    if (next) localStorage.setItem(INSTANT_KEY, '1')
+    else localStorage.removeItem(INSTANT_KEY)
+  }
+
   const scout = useMutation({
     mutationFn: async (cardId?: string) => {
-      const [res] = await Promise.all([api.scout(cardId), new Promise((r) => setTimeout(r, 3200))])
+      const [res] = await Promise.all([api.scout(cardId, instant), new Promise((r) => setTimeout(r, instant ? 1200 : 3200))])
       return res
     },
     onSuccess: (res) => {
@@ -141,7 +151,7 @@ export default function Home() {
                 </Button>
               </Link>
             ) : (
-              <Button size="lg" onClick={() => (me.cards.length ? setPicking(true) : scout.mutate(undefined))} loading={scout.isPending} icon={<Search className="size-5" />} disabled={nobodyLeft}>
+              <Button size="lg" onClick={() => (me.cards.length ? setPicking(true) : scout.mutate(undefined))} loading={scout.isPending} icon={<Search className="size-5" />} disabled={nobodyLeft && !instant}>
                 {meetings.data?.length ? '다음 소개팅 보내기' : '루돌프 출근시키기'}
               </Button>
             )}
@@ -159,6 +169,25 @@ export default function Home() {
               )}
             </p>
           </div>
+
+          {!running && !!me.photo_url && (
+            <label className="mt-4 inline-flex cursor-pointer select-none items-center gap-2.5 text-[13px] text-frost">
+              <input type="checkbox" role="switch" checked={instant} onChange={toggleInstant} className="peer sr-only" />
+              <span
+                aria-hidden
+                className={cx(
+                  'relative h-5 w-9 shrink-0 rounded-full transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-gold/70',
+                  instant ? 'bg-gold' : 'bg-white/15',
+                )}
+              >
+                <span className={cx('absolute top-0.5 size-4 rounded-full bg-white transition-all', instant ? 'left-[18px]' : 'left-0.5')} />
+              </span>
+              <span>
+                <b className={cx('font-semibold', instant ? 'text-gold' : 'text-snow')}>시연 모드</b>
+                <span className="text-frost-dim"> · 데모 주민과의 미팅을 바로 마치고 매칭 메일을 즉시 보냅니다</span>
+              </span>
+            </label>
+          )}
 
           {scoutError && (
             <div className="mt-5 max-w-lg">
@@ -566,6 +595,14 @@ function ScoutOverlay({
             <p className="mt-1.5 text-sm text-frost">
               {result.meeting.my_card ? `‘${cardLabel(result.meeting.my_card.title)}’를 들고, ` : ''}궁합이 가장 높은 분의 비서와 먼저 미팅을 잡았습니다.
             </p>
+            {result.meeting.engine === 'instant' && (
+              <p className="mt-3 flex items-start gap-2 rounded-2xl border border-gold/30 bg-gold/[0.08] px-3.5 py-3 text-[13px] leading-relaxed text-snow">
+                <Mail className="mt-0.5 size-4 shrink-0 text-gold" />
+                <span>
+                  <b className="font-semibold text-gold">시연 모드</b> · 미팅을 바로 마쳤고, 매칭 메일을 방금 보냈습니다. 메일함을 확인해 주세요.
+                </span>
+              </p>
+            )}
 
             <ul className="mt-6 space-y-2.5">
               {result.candidates.map((c, i) => (

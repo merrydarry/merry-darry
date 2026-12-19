@@ -67,11 +67,21 @@ def photo_urls(db: Session, user_ids: Iterable[str]) -> dict[str, str]:
     return {user_id: f"/api/photos/{key}" for user_id, key in rows}
 
 
+def document_out(doc: Document) -> dict[str, Any]:
+    return {
+        "id": doc.id, "filename": doc.filename, "chunks": doc.chunks, "chars": doc.chars, "created_at": iso(doc.created_at),
+    }
+
+
 def me_out(db: Session, user: User) -> dict[str, Any]:
     rudolph = get_rudolph(db, user)
     docs = db.execute(
         select(Document).where(Document.user_id == user.id).order_by(Document.created_at.desc())
     ).scalars().all()
+    cards = intro_cards.cards_out(db, user)
+    for card in cards:
+        # 이 소개서에만 올린 자료 (기본 소개서는 공통 자료를 쓰므로 항상 빈 목록)
+        card["documents"] = [document_out(d) for d in docs if d.card_id == card["id"]]
     return {
         "id": user.id,
         "email": user.email,
@@ -88,12 +98,10 @@ def me_out(db: Session, user: User) -> dict[str, Any]:
             "tone": rudolph.tone if rudolph.tone in TONES else "formal",
             "briefing": clean_briefing(user, rudolph),
         },
-        "documents": [
-            {"id": d.id, "filename": d.filename, "chunks": d.chunks, "chars": d.chars, "created_at": iso(d.created_at)}
-            for d in docs
-        ],
+        # 공통 자료 (모든 소개서가 함께 참고)
+        "documents": [document_out(d) for d in docs if d.card_id is None],
         # 자기소개서 (기본 소개서가 맨 앞)
-        "cards": intro_cards.cards_out(db, user),
+        "cards": cards,
     }
 
 
