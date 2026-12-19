@@ -679,10 +679,10 @@ function CreateEventModal({
                   value={tagText}
                   onChange={(e) => setTagText(e.target.value)}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault()
-                      addTag()
-                    }
+                    if (e.key !== 'Enter') return
+                    e.preventDefault()
+                    // 한글 조합 중 Enter는 조합 확정만 (다음 Enter에서 추가)
+                    if (!e.nativeEvent.isComposing) addTag()
                   }}
                   placeholder="직접 입력"
                   maxLength={12}
