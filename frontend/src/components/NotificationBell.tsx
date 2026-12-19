@@ -8,13 +8,13 @@ import Rudolph from './Rudolph'
 import { cx } from './ui'
 
 const KIND: Record<NotificationKind, { icon: typeof Bell; tone: string; label: string }> = {
-  event_suggestion: { icon: CalendarHeart, tone: 'bg-gold text-ink', label: '모임 제안' },
-  event_joined: { icon: UserPlus, tone: 'bg-pine text-white', label: '참여' },
-  event_cancelled: { icon: XCircle, tone: 'bg-night-500 text-snow', label: '모임 취소' },
-  match_created: { icon: HeartHandshake, tone: 'bg-nose text-white', label: '성사' },
-  match_connected: { icon: HeartHandshake, tone: 'bg-pine text-white', label: '연결' },
-  match_declined: { icon: XCircle, tone: 'bg-night-500 text-snow', label: '종료' },
-  match_ended: { icon: DoorOpen, tone: 'bg-night-500 text-snow', label: '대화방 종료' },
+  event_suggestion: { icon: CalendarHeart, tone: 'bg-foreground text-white', label: '모임 제안' },
+  event_joined: { icon: UserPlus, tone: 'bg-success text-white', label: '참여' },
+  event_cancelled: { icon: XCircle, tone: 'bg-muted text-foreground', label: '모임 취소' },
+  match_created: { icon: HeartHandshake, tone: 'bg-primary text-white', label: '성사' },
+  match_connected: { icon: HeartHandshake, tone: 'bg-success text-white', label: '연결' },
+  match_declined: { icon: XCircle, tone: 'bg-muted text-foreground', label: '종료' },
+  match_ended: { icon: DoorOpen, tone: 'bg-muted text-foreground', label: '대화방 종료' },
 }
 
 export function timeAgo(iso: string) {
@@ -71,13 +71,13 @@ export default function NotificationBell() {
         aria-label={unread ? `알림 ${unread}건` : '알림'}
         aria-expanded={open}
         className={cx(
-          'relative flex size-10 items-center justify-center rounded-full border transition-colors',
-          open ? 'border-gold/50 bg-gold/10 text-gold' : 'border-white/10 bg-white/[0.04] text-frost hover:bg-white/10 hover:text-snow',
+          'press relative flex size-10 items-center justify-center rounded-[10px] text-foreground transition-colors hover:bg-muted',
+          open && 'bg-muted',
         )}
       >
-        <Bell className={cx('size-[18px]', unread > 0 && !open && 'animate-sway')} />
+        <Bell className="size-5" />
         {unread > 0 && (
-          <span className="absolute -right-1 -top-1 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-nose px-1 text-[10.5px] font-bold text-white ring-2 ring-night-950">
+          <span className="absolute right-1.5 top-1.5 grid min-w-4 place-items-center rounded-full bg-primary px-1 text-[10px] font-semibold leading-4 text-white">
             {unread > 9 ? '9+' : unread}
           </span>
         )}
@@ -87,15 +87,14 @@ export default function NotificationBell() {
         <div
           role="dialog"
           aria-label="알림"
-          className="fixed inset-x-3 top-[68px] z-50 animate-pop overflow-hidden rounded-[22px] border border-white/10 shadow-[0_30px_80px_-20px_rgba(0,0,0,.9)] sm:absolute sm:inset-x-auto sm:right-0 sm:top-12 sm:w-[380px]"
-          style={{ background: 'linear-gradient(180deg,#182846,#0e192d)' }}
+          className="pop-in fixed inset-x-3 top-[68px] z-50 overflow-hidden rounded-2xl border border-border bg-surface shadow-[0_12px_32px_rgba(25,31,40,0.12)] sm:absolute sm:inset-x-auto sm:right-0 sm:top-12 sm:w-[380px]"
         >
-          <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
-            <p className="text-[14.5px] font-bold text-snow">
-              알림 {unread > 0 && <span className="ml-1 text-[12px] font-semibold text-nose-soft">새 소식 {unread}</span>}
+          <div className="flex items-center justify-between border-b border-border px-4 py-3">
+            <p className="text-[14.5px] font-bold text-foreground">
+              알림 {unread > 0 && <span className="ml-1 text-[12px] font-semibold text-brand-ink">새 소식 {unread}</span>}
             </p>
             {unread > 0 && (
-              <button type="button" onClick={() => read.mutate(undefined)} className="text-[12px] font-semibold text-gold hover:underline">
+              <button type="button" onClick={() => read.mutate(undefined)} className="text-[12px] font-semibold text-brand-ink hover:underline">
                 모두 읽음
               </button>
             )}
@@ -103,12 +102,12 @@ export default function NotificationBell() {
 
           {items.length === 0 ? (
             <div className="flex flex-col items-center px-6 py-10 text-center">
-              <Megaphone className="size-7 text-frost-dim" />
-              <p className="mt-3 text-[13.5px] font-semibold text-snow">아직 소식이 없습니다</p>
-              <p className="mt-1 text-[12.5px] leading-relaxed text-frost-dim">루돌프가 어울릴 모임이나 인연을 찾으면 여기로 알려 드립니다.</p>
+              <Megaphone className="size-7 text-subtle" />
+              <p className="mt-3 text-[13.5px] font-semibold text-foreground">아직 소식이 없습니다</p>
+              <p className="mt-1 text-[12.5px] leading-relaxed text-subtle">루돌프가 어울릴 모임이나 인연을 찾으면 여기로 알려 드립니다.</p>
             </div>
           ) : (
-            <ul className="max-h-[min(62dvh,460px)] divide-y divide-white/[0.06] overflow-y-auto">
+            <ul className="max-h-[min(62dvh,460px)] divide-y divide-border overflow-y-auto">
               {items.map((n) => {
                 const kind = KIND[n.kind] ?? KIND.event_suggestion
                 const Icon = kind.icon
@@ -117,24 +116,24 @@ export default function NotificationBell() {
                     <button
                       type="button"
                       onClick={() => go(n)}
-                      className={cx('flex w-full items-start gap-3 px-4 py-3 text-left transition-colors hover:bg-white/[0.06]', !n.read && 'bg-gold/[0.06]')}
+                      className={cx('flex w-full items-start gap-3 px-4 py-3 text-left transition-colors hover:bg-muted', !n.read && 'bg-brand-tint/50')}
                     >
                       <span className="relative mt-0.5 shrink-0">
-                        <span className="flex size-10 items-end justify-center overflow-hidden rounded-xl bg-night-700">
+                        <span className="flex size-10 items-end justify-center overflow-hidden rounded-xl bg-cream">
                           {n.actor ? <Rudolph style={n.actor.style} size={38} glow={false} /> : <Rudolph size={38} glow={false} />}
                         </span>
-                        <span className={cx('absolute -bottom-1 -right-1 flex size-[18px] items-center justify-center rounded-full ring-2 ring-night-800', kind.tone)}>
+                        <span className={cx('absolute -bottom-1 -right-1 flex size-[18px] items-center justify-center rounded-full ring-2 ring-surface', kind.tone)}>
                           <Icon className="size-2.5" />
                         </span>
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="flex items-center gap-2">
-                          <span className="text-[11px] font-bold text-gold">{kind.label}</span>
-                          <span className="text-[11px] text-frost-dim">{timeAgo(n.created_at)}</span>
-                          {!n.read && <span className="ml-auto size-1.5 shrink-0 rounded-full bg-nose" />}
+                          <span className="text-[11px] font-bold text-brand-ink">{kind.label}</span>
+                          <span className="text-[11px] text-subtle">{timeAgo(n.created_at)}</span>
+                          {!n.read && <span className="ml-auto size-1.5 shrink-0 rounded-full bg-primary" />}
                         </span>
-                        <span className="mt-0.5 block text-[13.5px] font-semibold leading-snug text-snow">{n.title}</span>
-                        {n.body && <span className="mt-0.5 line-clamp-2 block text-[12.5px] leading-relaxed text-frost">{n.body}</span>}
+                        <span className="mt-0.5 block text-[13.5px] font-semibold leading-snug text-foreground">{n.title}</span>
+                        {n.body && <span className="mt-0.5 line-clamp-2 block text-[12.5px] leading-relaxed text-muted-foreground">{n.body}</span>}
                       </span>
                     </button>
                   </li>

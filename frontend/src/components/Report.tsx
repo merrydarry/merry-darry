@@ -36,18 +36,18 @@ export default function Report({
   const headline = meeting.verdict_a?.headline || meeting.verdict_b?.headline || ''
 
   return (
-    <article className="paper relative overflow-hidden rounded-[28px]">
+    <article className="paper relative overflow-hidden rounded-2xl">
       {/* 문서 머리 */}
-      <header className="flex flex-wrap items-start justify-between gap-5 border-b-2 border-ink px-5 pb-5 pt-6 sm:px-8 sm:pt-8">
+      <header className="flex flex-wrap items-start justify-between gap-5 border-b-2 border-foreground px-5 pb-5 pt-6 sm:px-8 sm:pt-8">
         <div className="min-w-0">
-          <p className="label-mono text-nose">메리대리 소개팅사업부 · 대외비</p>
-          <h2 className="mt-2 font-serif text-[26px] font-bold leading-tight text-ink sm:text-[32px]">소개팅 결과 보고서</h2>
-          <p className="mt-2 font-mono text-[11.5px] tracking-wider text-ink-soft">
+          <p className="label-mono text-primary">메리대리 소개팅사업부 · 대외비</p>
+          <h2 className="mt-2 text-[26px] font-bold leading-tight text-foreground sm:text-[32px]">소개팅 결과 보고서</h2>
+          <p className="mt-2 tabular-nums text-[11.5px] text-muted-foreground">
             문서번호 {docNo} · {formatDate(meeting.finished_at ?? meeting.created_at)} · ROOM {String(meeting.room_no).padStart(2, '0')}
           </p>
           {meeting.my_card && (
-            <p className="mt-2.5 inline-flex max-w-full items-center gap-1.5 rounded-full border border-ink/15 bg-ink/[0.05] px-2.5 py-1 text-[12px] text-ink">
-              <FileText className="size-3.5 shrink-0 text-nose" />
+            <p className="mt-2.5 inline-flex max-w-full items-center gap-1.5 rounded-full border border-border bg-muted px-2.5 py-1 text-[12px] text-foreground">
+              <FileText className="size-3.5 shrink-0 text-primary" />
               <span className="truncate">
                 들고 간 자기소개서 · <b className="font-bold">{meeting.my_card.title}</b>
               </span>
@@ -55,18 +55,18 @@ export default function Report({
           )}
         </div>
         {approvals && (
-          <table className="shrink-0 border-collapse text-center text-[11px] text-ink">
+          <table className="shrink-0 border-collapse text-center text-[11px] text-foreground">
             <tbody>
               <tr>
                 {approvals.map((a) => (
-                  <th key={a.label} className="max-w-24 truncate border border-ink/70 bg-ink/[0.05] px-2.5 py-1 font-semibold">
+                  <th key={a.label} className="max-w-24 truncate border border-border bg-muted px-2.5 py-1 font-semibold">
                     {a.label}
                   </th>
                 ))}
               </tr>
               <tr>
                 {approvals.map((a) => (
-                  <td key={a.label} className="h-[62px] w-[74px] border border-ink/70 align-middle">
+                  <td key={a.label} className="h-[62px] w-[74px] border border-border align-middle">
                     {a.state === 'done' || a.state === 'accepted' ? (
                       <span className="stamp mx-auto flex size-12 items-center justify-center text-[13px]" style={{ borderWidth: 3 }}>
                         {a.state === 'done' ? '확인' : '수락'}
@@ -76,7 +76,7 @@ export default function Report({
                         반려
                       </span>
                     ) : (
-                      <span className="text-[11px] text-ink-soft/70">대기</span>
+                      <span className="text-[11px] text-subtle">대기</span>
                     )}
                   </td>
                 ))}
@@ -95,11 +95,11 @@ export default function Report({
         <div className="order-3 col-span-2 min-w-0 sm:order-none sm:flex-1">
           <div className="flex items-center gap-2.5">
             <Duo a={meeting.a} b={meeting.b} />
-            <p className="min-w-0 truncate text-[15px] font-bold text-ink">
-              {meeting.a.nickname}님 <span className="font-normal text-ink-soft">×</span> {meeting.b.nickname}님
+            <p className="min-w-0 truncate text-[15px] font-bold text-foreground">
+              {meeting.a.nickname}님 <span className="font-normal text-muted-foreground">×</span> {meeting.b.nickname}님
             </p>
           </div>
-          <p className="text-balance-ko mt-2.5 font-serif text-[19px] font-bold leading-snug text-ink sm:text-[22px]">
+          <p className="text-balance-ko mt-2.5 text-[19px] font-bold leading-snug text-foreground sm:text-[22px]">
             {headline ? `“${headline}”` : matched ? '두 비서 모두 긍정 의견입니다.' : '이번에는 인연이 아니었습니다.'}
           </p>
         </div>
@@ -120,7 +120,7 @@ export default function Report({
         </section>
       )}
 
-      {children && <footer className="border-t border-dashed border-ink/25 px-5 py-5 sm:px-8">{children}</footer>}
+      {children && <footer className="border-t border-dashed border-border px-5 py-5 sm:px-8">{children}</footer>}
     </article>
   )
 }
@@ -129,7 +129,7 @@ function Duo({ a, b }: { a: PublicRudolph; b: PublicRudolph }) {
   return (
     <span className="flex shrink-0 -space-x-2.5">
       {[a, b].map((r) => (
-        <span key={r.user_id} className="flex size-10 items-end justify-center overflow-hidden rounded-full bg-[#efe6d3] ring-2 ring-paper">
+        <span key={r.user_id} className="flex size-10 items-end justify-center overflow-hidden rounded-full bg-cream ring-2 ring-surface">
           <Rudolph style={r.style} size={38} glow={false} />
         </span>
       ))}
@@ -141,35 +141,35 @@ function Opinion({ who, verdict }: { who: PublicRudolph; verdict: Verdict | null
   if (!verdict) return null
   const ok = verdict.verdict === 'match'
   return (
-    <div className="rounded-2xl border border-ink/10 bg-white/75 p-4">
+    <div className="rounded-2xl border border-border bg-muted p-4">
       <div className="flex items-center gap-3">
-        <span className="flex size-11 shrink-0 items-end justify-center overflow-hidden rounded-xl bg-[#efe6d3]">
+        <span className="flex size-11 shrink-0 items-end justify-center overflow-hidden rounded-xl bg-cream">
           <Rudolph style={who.style} size={42} glow={false} />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[14px] font-bold text-ink">{who.rudolph_name} 의견</p>
-          <p className="text-[11.5px] text-ink-soft">{who.nickname} 주인님 입장에서</p>
+          <p className="truncate text-[14px] font-bold text-foreground">{who.rudolph_name} 의견</p>
+          <p className="text-[11.5px] text-muted-foreground">{who.nickname} 주인님 입장에서</p>
         </div>
         <span
           className={cx(
             'inline-flex h-7 items-center rounded-full px-2.5 text-[12px] font-bold',
-            ok ? 'bg-pine text-white' : 'bg-ink/10 text-ink-soft',
+            ok ? 'bg-success text-white' : 'bg-muted text-muted-foreground',
           )}
         >
           {ok ? '추천' : '보류'} · {Math.round(verdict.score)}
         </span>
       </div>
-      <p className="mt-3 text-[14px] leading-relaxed text-ink">{verdict.report}</p>
+      <p className="mt-3 text-[14px] leading-relaxed text-foreground">{verdict.report}</p>
       <ul className="mt-3 space-y-1.5">
         {verdict.good_points.map((g, i) => (
-          <li key={`g${i}`} className="flex gap-2 text-[13px] leading-relaxed text-ink">
-            <span className="mt-[7px] size-1.5 shrink-0 rounded-full bg-pine" />
+          <li key={`g${i}`} className="flex gap-2 text-[13px] leading-relaxed text-foreground">
+            <span className="mt-[7px] size-1.5 shrink-0 rounded-full bg-success" />
             {g}
           </li>
         ))}
         {verdict.concerns.map((c, i) => (
-          <li key={`c${i}`} className="flex gap-2 text-[13px] leading-relaxed text-ink-soft">
-            <span className="mt-[7px] size-1.5 shrink-0 rounded-full bg-nose" />
+          <li key={`c${i}`} className="flex gap-2 text-[13px] leading-relaxed text-muted-foreground">
+            <span className="mt-[7px] size-1.5 shrink-0 rounded-full bg-primary" />
             {c}
           </li>
         ))}
@@ -187,14 +187,14 @@ export function PlanCard({ plan, tone = 'paper' }: { plan: NonNullable<Plan>; to
   ].filter((r) => r.value)
   const dark = tone === 'dark'
   return (
-    <div className={cx('overflow-hidden rounded-2xl border', dark ? 'border-white/10 bg-white/[0.04]' : 'border-pine/25 bg-pine/[0.07]')}>
-      <p className={cx('flex items-center gap-2 px-4 py-2.5 text-[13px] font-bold', dark ? 'bg-white/[0.05] text-gold' : 'bg-pine text-white')}>
+    <div className={cx('overflow-hidden rounded-2xl border', dark ? 'border-border bg-muted' : 'border-success/30 bg-success-tint')}>
+      <p className={cx('flex items-center gap-2 px-4 py-2.5 text-[13px] font-bold', dark ? 'bg-muted text-brand-ink' : 'bg-success text-white')}>
         🎄 두 비서가 잡아 온 약속 초안
       </p>
       <dl className="divide-y divide-dashed divide-current/10 px-4">
         {rows.map((r) => (
-          <div key={r.label} className={cx('flex gap-3 py-2.5 text-[14px]', dark ? 'text-snow' : 'text-ink')}>
-            <dt className={cx('flex w-16 shrink-0 items-center gap-1.5 text-[12.5px] font-semibold', dark ? 'text-frost-dim' : 'text-pine-deep')}>
+          <div key={r.label} className={cx('flex gap-3 py-2.5 text-[14px]', dark ? 'text-foreground' : 'text-foreground')}>
+            <dt className={cx('flex w-16 shrink-0 items-center gap-1.5 text-[12.5px] font-semibold', dark ? 'text-subtle' : 'text-success-deep')}>
               {r.icon}
               {r.label}
             </dt>

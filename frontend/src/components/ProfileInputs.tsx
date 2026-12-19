@@ -33,11 +33,11 @@ export function MbtiPicker({ value, onChange }: { value: string; onChange: (v: s
 
   return (
     <div>
-      <p className="mb-2.5 flex items-baseline justify-between text-sm font-semibold text-snow">
+      <p className="mb-2.5 flex items-baseline justify-between text-sm font-semibold text-foreground">
         MBTI
-        <span className="text-xs font-normal text-frost-dim">
+        <span className="text-xs font-normal text-subtle">
           {count === 4 ? (
-            <span className="font-mono text-[13px] font-bold tracking-[0.2em] text-gold">{picked.join('')}</span>
+            <span className="tabular-nums text-[13px] font-bold text-brand-ink">{picked.join('')}</span>
           ) : count === 0 ? (
             '몰라도 괜찮아요'
           ) : (
@@ -47,7 +47,7 @@ export function MbtiPicker({ value, onChange }: { value: string; onChange: (v: s
       </p>
       <div className="grid grid-cols-4 gap-2" role="group" aria-label="MBTI 네 쌍">
         {MBTI_PAIRS.map((pair, index) => (
-          <div key={pair.key} className="overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03]">
+          <div key={pair.key} className="overflow-hidden rounded-2xl border border-border bg-muted">
             {pair.options.map((option, i) => {
               const active = picked[index] === option.letter
               return (
@@ -59,12 +59,12 @@ export function MbtiPicker({ value, onChange }: { value: string; onChange: (v: s
                   onClick={() => choose(index, option.letter)}
                   className={cx(
                     'flex w-full flex-col items-center gap-0.5 py-2.5 transition-colors',
-                    i === 0 && 'border-b border-white/10',
-                    active ? 'bg-gold text-ink' : 'text-frost hover:bg-white/[0.06] hover:text-snow',
+                    i === 0 && 'border-b border-border',
+                    active ? 'bg-foreground text-white' : 'text-muted-foreground hover:bg-muted hover:text-foreground',
                   )}
                 >
-                  <span className="font-mono text-[19px] font-extrabold leading-none">{option.letter}</span>
-                  <span className={cx('text-[11px] font-medium', active ? 'text-ink/70' : 'text-frost-dim')}>{option.label}</span>
+                  <span className="tabular-nums text-[19px] font-extrabold leading-none">{option.letter}</span>
+                  <span className={cx('text-[11px] font-medium', active ? 'text-foreground/70' : 'text-subtle')}>{option.label}</span>
                 </button>
               )
             })}
@@ -114,9 +114,9 @@ export function TagInput({
 
   return (
     <div>
-      <p className={cx('mb-2.5 flex items-baseline justify-between text-sm font-semibold', paper ? 'text-ink' : 'text-snow')}>
+      <p className={cx('mb-2.5 flex items-baseline justify-between text-sm font-semibold', paper ? 'text-foreground' : 'text-foreground')}>
         {label}
-        <span className={cx('text-xs font-normal', paper ? 'text-ink-soft' : 'text-frost-dim')}>
+        <span className={cx('text-xs font-normal', paper ? 'text-muted-foreground' : 'text-subtle')}>
           {value.length} / {max}
         </span>
       </p>
@@ -124,8 +124,8 @@ export function TagInput({
         className={cx(
           'flex min-h-12 flex-wrap items-center gap-1.5 rounded-2xl border px-2.5 py-2 transition-colors focus-within:ring-4',
           paper
-            ? 'border-ink/15 bg-white focus-within:border-gold focus-within:ring-gold/15'
-            : 'border-white/10 bg-night-900/70 focus-within:border-gold/70 focus-within:ring-gold/10',
+            ? 'border-border bg-white focus-within:border-foreground focus-within:ring-ring/20'
+            : 'border-border bg-muted focus-within:border-primary/40 focus-within:ring-ring/20',
         )}
       >
         {value.map((item) => (
@@ -133,7 +133,7 @@ export function TagInput({
             key={item}
             className={cx(
               'inline-flex h-8 items-center gap-1 rounded-full pl-3 pr-1 text-[13px] font-semibold',
-              paper ? 'bg-ink text-snow' : 'bg-gold text-ink',
+              paper ? 'bg-foreground text-white' : 'bg-foreground text-white',
             )}
           >
             {item}
@@ -165,21 +165,21 @@ export function TagInput({
           maxLength={CHIP_MAX_LENGTH}
           className={cx(
             'h-8 min-w-[9rem] flex-1 bg-transparent px-1.5 text-[14.5px] focus:outline-none',
-            paper ? 'text-ink placeholder:text-ink-soft/60' : 'text-snow placeholder:text-frost-dim',
+            paper ? 'text-foreground placeholder:text-subtle' : 'text-foreground placeholder:text-subtle',
           )}
         />
         {text && (
-          <span className={cx('mr-1 font-mono text-[11px] tabular-nums', paper ? 'text-ink-soft' : 'text-frost-dim')} aria-live="polite">
+          <span className={cx('mr-1 tabular-nums text-[11px] tabular-nums', paper ? 'text-muted-foreground' : 'text-subtle')} aria-live="polite">
             {text.length}/{CHIP_MAX_LENGTH}
           </span>
         )}
       </div>
-      <p className={cx('mt-2 text-[12.5px] leading-relaxed', paper ? 'text-ink-soft' : 'text-frost-dim')}>
+      <p className={cx('mt-2 text-[12.5px] leading-relaxed', paper ? 'text-muted-foreground' : 'text-subtle')}>
         {hint ?? '떠오르는 대로 자유롭게 적고 Enter를 눌러 주세요.'}
       </p>
       {!!rest.length && !full && (
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
-          <span className={cx('mr-0.5 text-[12px] font-semibold', paper ? 'text-ink-soft' : 'text-frost-dim')}>예시</span>
+          <span className={cx('mr-0.5 text-[12px] font-semibold', paper ? 'text-muted-foreground' : 'text-subtle')}>예시</span>
           {rest.map((example) => (
             <button
               key={example}
@@ -188,8 +188,8 @@ export function TagInput({
               className={cx(
                 'inline-flex h-7 items-center gap-1 rounded-full border border-dashed px-2.5 text-[12.5px] transition-colors',
                 paper
-                  ? 'border-ink/25 text-ink-soft hover:border-ink/50 hover:text-ink'
-                  : 'border-white/20 text-frost hover:border-gold/60 hover:text-gold',
+                  ? 'border-border text-muted-foreground hover:border-border hover:text-foreground'
+                  : 'border-border text-muted-foreground hover:border-primary/40 hover:text-brand-ink',
               )}
             >
               <Plus className="size-3" />
@@ -254,30 +254,30 @@ export function AvailabilityCalendar({ value, onChange }: { value: string[]; onC
 
   return (
     <div>
-      <p className="mb-2.5 flex items-baseline justify-between text-sm font-semibold text-snow">
+      <p className="mb-2.5 flex items-baseline justify-between text-sm font-semibold text-foreground">
         <span>
-          가능한 일정<span className="ml-1 text-nose-soft">*</span>
+          가능한 일정<span className="ml-1 text-brand-ink">*</span>
         </span>
-        <span className="text-xs font-normal text-frost-dim">달력에서 날짜를 눌러 주세요</span>
+        <span className="text-xs font-normal text-subtle">달력에서 날짜를 눌러 주세요</span>
       </p>
-      <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-3 sm:p-4">
+      <div className="rounded-2xl border border-border bg-muted p-3 sm:p-4">
         <div className="mb-2 flex items-center justify-between px-1">
-          <p className="flex items-center gap-2 text-[15px] font-bold text-snow">
-            <CalendarDays className="size-4 text-gold" />
+          <p className="flex items-center gap-2 text-[15px] font-bold text-foreground">
+            <CalendarDays className="size-4 text-brand-ink" />
             {SEASON.year}년 {SEASON.month}월
           </p>
-          <p className="flex items-center gap-3 text-[11.5px] text-frost-dim">
+          <p className="flex items-center gap-3 text-[11.5px] text-subtle">
             <span className="flex items-center gap-1">
-              <Sun className="size-3 text-gold" /> 낮
+              <Sun className="size-3 text-brand-ink" /> 낮
             </span>
             <span className="flex items-center gap-1">
-              <Moon className="size-3 text-frost" /> 저녁
+              <Moon className="size-3 text-muted-foreground" /> 저녁
             </span>
           </p>
         </div>
         <div className="grid grid-cols-7 gap-1 text-center">
           {WEEKDAYS.map((w, i) => (
-            <span key={w} className={cx('pb-1 text-[11.5px] font-semibold', i === 0 ? 'text-nose-soft' : i === 6 ? 'text-frost' : 'text-frost-dim')}>
+            <span key={w} className={cx('pb-1 text-[11.5px] font-semibold', i === 0 ? 'text-brand-ink' : i === 6 ? 'text-muted-foreground' : 'text-subtle')}>
               {w}
             </span>
           ))}
@@ -300,14 +300,14 @@ export function AvailabilityCalendar({ value, onChange }: { value: string[]; onC
                 className={cx(
                   'relative flex h-[52px] flex-col items-center justify-center rounded-xl border text-[14px] font-semibold transition-all active:scale-95',
                   times
-                    ? 'border-gold bg-gold text-ink shadow-[0_6px_16px_-8px_rgba(244,193,82,0.8)]'
+                    ? 'border-foreground bg-foreground text-white'
                     : past
-                      ? 'cursor-not-allowed border-transparent text-frost-dim/40'
+                      ? 'cursor-not-allowed border-transparent text-subtle'
                       : cx(
-                          'border-transparent hover:border-white/25 hover:bg-white/[0.06]',
-                          note ? 'bg-nose/15 text-snow' : weekday === 0 ? 'text-nose-soft' : 'text-snow',
+                          'border-transparent hover:border-border hover:bg-muted',
+                          note ? 'bg-brand-tint text-foreground' : weekday === 0 ? 'text-brand-ink' : 'text-foreground',
                         ),
-                  day === today && !times && 'ring-1 ring-inset ring-white/30',
+                  day === today && !times && 'ring-1 ring-inset ring-border',
                 )}
               >
                 <span className="leading-none">{day}</span>
@@ -317,7 +317,7 @@ export function AvailabilityCalendar({ value, onChange }: { value: string[]; onC
                     {times.has('저녁') && <Moon className="size-3" />}
                   </span>
                 ) : (
-                  <span className={cx('mt-1 h-3 text-[9.5px] font-medium leading-3', past ? 'text-frost-dim/40' : 'text-nose-soft')}>{note ?? ''}</span>
+                  <span className={cx('mt-1 h-3 text-[9.5px] font-medium leading-3', past ? 'text-subtle' : 'text-brand-ink')}>{note ?? ''}</span>
                 )}
               </button>
             )
@@ -325,12 +325,12 @@ export function AvailabilityCalendar({ value, onChange }: { value: string[]; onC
         </div>
 
         {days.length > 0 ? (
-          <ul className="mt-3 space-y-1.5 border-t border-white/10 pt-3">
+          <ul className="mt-3 space-y-1.5 border-t border-border pt-3">
             {days.map((day) => (
-              <li key={day} className="flex items-center justify-between gap-2 rounded-xl bg-white/[0.04] py-1.5 pl-3.5 pr-1.5">
-                <span className="text-[14px] font-semibold text-snow">
-                  {SEASON.month}월 {day}일 <span className="font-normal text-frost">({weekdayOf(day)})</span>
-                  {DAY_NOTES[day] && <span className="ml-1.5 text-[11.5px] font-medium text-nose-soft">{DAY_NOTES[day]}</span>}
+              <li key={day} className="flex items-center justify-between gap-2 rounded-xl bg-muted py-1.5 pl-3.5 pr-1.5">
+                <span className="text-[14px] font-semibold text-foreground">
+                  {SEASON.month}월 {day}일 <span className="font-normal text-muted-foreground">({weekdayOf(day)})</span>
+                  {DAY_NOTES[day] && <span className="ml-1.5 text-[11.5px] font-medium text-brand-ink">{DAY_NOTES[day]}</span>}
                 </span>
                 <span className="flex items-center gap-1">
                   {SLOT_TIMES.map((time) => {
@@ -344,7 +344,7 @@ export function AvailabilityCalendar({ value, onChange }: { value: string[]; onC
                         onClick={() => toggleTime(day, time)}
                         className={cx(
                           'inline-flex h-8 items-center gap-1 rounded-full border px-3 text-[12.5px] font-semibold transition-colors',
-                          active ? 'border-gold bg-gold/15 text-gold' : 'border-white/15 text-frost-dim hover:border-white/35 hover:text-snow',
+                          active ? 'border-foreground bg-brand-tint text-brand-ink' : 'border-border text-subtle hover:border-border hover:text-foreground',
                         )}
                       >
                         {time === '낮' ? <Sun className="size-3" /> : <Moon className="size-3" />}
@@ -356,7 +356,7 @@ export function AvailabilityCalendar({ value, onChange }: { value: string[]; onC
                     type="button"
                     aria-label={`${SEASON.month}월 ${day}일 빼기`}
                     onClick={() => toggleDay(day)}
-                    className="flex size-8 items-center justify-center rounded-full text-frost-dim hover:bg-white/10 hover:text-nose-soft"
+                    className="flex size-8 items-center justify-center rounded-full text-subtle hover:bg-muted hover:text-brand-ink"
                   >
                     <X className="size-3.5" />
                   </button>
@@ -365,12 +365,12 @@ export function AvailabilityCalendar({ value, onChange }: { value: string[]; onC
             ))}
           </ul>
         ) : (
-          <p className="mt-3 border-t border-white/10 pt-3 text-center text-[12.5px] text-frost-dim">
+          <p className="mt-3 border-t border-border pt-3 text-center text-[12.5px] text-subtle">
             만날 수 있는 날을 모두 골라 주세요. 날짜를 고른 뒤 낮·저녁을 정할 수 있습니다.
           </p>
         )}
       </div>
-      {others.length > 0 && <p className="mt-2 text-[12px] text-frost-dim">그 밖에 적어 둔 일정: {others.join(', ')}</p>}
+      {others.length > 0 && <p className="mt-2 text-[12px] text-subtle">그 밖에 적어 둔 일정: {others.join(', ')}</p>}
     </div>
   )
 }

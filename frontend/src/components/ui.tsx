@@ -1,8 +1,63 @@
-import { forwardRef } from 'react'
+import { forwardRef, useEffect, useRef, useState } from 'react'
 import type { ButtonHTMLAttributes, InputHTMLAttributes, KeyboardEvent, ReactNode, TextareaHTMLAttributes } from 'react'
 import { Loader2, Plus } from 'lucide-react'
 
 export const cx = (...parts: Array<string | false | null | undefined>) => parts.filter(Boolean).join(' ')
+
+/* ── 3D 일러스트 (public/assets/*.webp) ─────────────────── */
+export const asset = (name: string) => `/assets/${name}.webp`
+
+export function Img({ name, className, alt = '' }: { name: string; className?: string; alt?: string }) {
+  return (
+    <img
+      src={asset(name)}
+      alt={alt}
+      draggable={false}
+      className={cx('pointer-events-none select-none object-contain', className)}
+    />
+  )
+}
+
+/* 빈 상태: 무엇인지 + 왜 비었는지 + 어떻게 시작하는지 */
+export function EmptyState({
+  icon, title, desc, action, className,
+}: {
+  icon?: string
+  title: ReactNode
+  desc?: ReactNode
+  action?: ReactNode
+  className?: string
+}) {
+  return (
+    <div className={cx('flex flex-col items-center gap-3 rounded-2xl border border-dashed border-border bg-surface px-6 py-14 text-center', className)}>
+      {icon && <Img name={icon} className="idle mb-1 size-20" />}
+      <p className="text-[16px] font-semibold">{title}</p>
+      {desc && <p className="max-w-[420px] text-[14px] leading-relaxed text-muted-foreground">{desc}</p>}
+      {action && <div className="mt-2">{action}</div>}
+    </div>
+  )
+}
+
+/* 화면 머리말: 작은 제목 + 큰 제목 + 설명 + 오른쪽 버튼 */
+export function PageHeader({
+  eyebrow, title, desc, action,
+}: {
+  eyebrow?: string
+  title: ReactNode
+  desc?: ReactNode
+  action?: ReactNode
+}) {
+  return (
+    <div className="flex flex-col gap-4 pt-2 md:flex-row md:items-end md:justify-between md:pt-4">
+      <div className="flex max-w-[680px] flex-col gap-2">
+        {eyebrow && <span className="text-[13px] font-semibold text-brand-ink">{eyebrow}</span>}
+        <h1 className="text-[28px] font-semibold leading-snug md:text-[32px]">{title}</h1>
+        {desc && <p className="text-[15px] leading-relaxed text-muted-foreground md:text-base">{desc}</p>}
+      </div>
+      {action}
+    </div>
+  )
+}
 
 /* ── 버튼 ─────────────────────────────────────────────── */
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
@@ -13,18 +68,18 @@ type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
 }
 
 const BUTTON_VARIANT: Record<NonNullable<ButtonProps['variant']>, string> = {
-  primary:
-    'bg-nose text-white shadow-[0_1px_0_rgba(255,255,255,.35)_inset,0_10px_26px_-10px_rgba(229,56,59,.9)] hover:bg-nose-deep active:translate-y-px',
-  gold: 'bg-gold text-ink shadow-[0_1px_0_rgba(255,255,255,.6)_inset,0_10px_26px_-12px_rgba(244,193,82,.9)] hover:bg-[#f7cd6f] active:translate-y-px',
-  pine: 'bg-pine text-white shadow-[0_1px_0_rgba(255,255,255,.25)_inset,0_10px_26px_-12px_rgba(31,122,92,.9)] hover:bg-pine-deep active:translate-y-px',
-  ghost: 'bg-white/[0.06] text-snow border border-white/10 hover:bg-white/[0.12] active:translate-y-px',
-  paper: 'bg-ink/[0.06] text-ink border border-ink/10 hover:bg-ink/[0.1] active:translate-y-px',
-  danger: 'bg-transparent text-ink-soft border border-ink/15 hover:border-nose hover:text-nose active:translate-y-px',
+  // 시안 버튼: default·outline·tint·destructive 대응
+  primary: 'bg-primary text-primary-foreground hover:bg-primary-hover',
+  gold: 'bg-foreground text-white hover:bg-[#333d4b]',
+  pine: 'bg-success text-white hover:bg-[#0e6a4c]',
+  ghost: 'border border-input bg-surface text-foreground hover:bg-muted',
+  paper: 'border border-input bg-surface text-foreground hover:bg-muted',
+  danger: 'border border-input bg-surface text-muted-foreground hover:border-destructive hover:text-destructive',
 }
 const BUTTON_SIZE: Record<NonNullable<ButtonProps['size']>, string> = {
-  sm: 'h-9 px-3.5 text-[13px] rounded-xl gap-1.5',
-  md: 'h-11 px-5 text-sm rounded-2xl gap-2',
-  lg: 'h-14 px-7 text-base rounded-2xl gap-2.5',
+  sm: 'h-9 px-3 text-[13px] gap-1.5',
+  md: 'h-11 px-4 text-[15px] gap-2',
+  lg: 'h-12 px-5 text-base gap-2',
 }
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
@@ -36,7 +91,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       ref={ref}
       disabled={disabled || loading}
       className={cx(
-        'inline-flex select-none items-center justify-center whitespace-nowrap font-semibold tracking-[-0.01em] transition-all duration-150 disabled:opacity-50 disabled:shadow-none',
+        'press inline-flex select-none items-center justify-center whitespace-nowrap rounded-[10px] font-semibold outline-none focus-visible:ring-[3px] focus-visible:ring-ring/30 disabled:opacity-45',
         BUTTON_VARIANT[variant],
         BUTTON_SIZE[size],
         className,
@@ -64,18 +119,18 @@ export function Chip({
   const base =
     tone === 'dark'
       ? active
-        ? 'bg-gold text-ink border-gold shadow-[0_6px_18px_-8px_rgba(244,193,82,.9)]'
-        : 'bg-white/[0.05] text-frost border-white/10 hover:border-white/25 hover:text-snow'
+        ? 'border-foreground bg-foreground text-white'
+        : 'border-input bg-surface text-foreground hover:bg-muted'
       : active
-        ? 'bg-ink text-paper border-ink'
-        : 'bg-white text-ink-soft border-ink/15 hover:border-ink/40 hover:text-ink'
+        ? 'border-foreground bg-foreground text-white'
+        : 'border-input bg-surface text-foreground hover:bg-muted'
   return (
     <button
       type="button"
       onClick={onClick}
       aria-pressed={active}
       className={cx(
-        'h-9 rounded-full border px-3.5 text-[13px] font-medium transition-all duration-150 active:scale-[0.97]',
+        'press h-10 rounded-[10px] border px-3.5 text-[14px] font-semibold transition-colors',
         base,
       )}
     >
@@ -97,7 +152,7 @@ export function ChipInput({
   label: string
 }) {
   return (
-    <span className="inline-flex h-9 items-center rounded-full border border-dashed border-white/20 pl-3 pr-1">
+    <span className="inline-flex h-10 items-center rounded-[10px] border border-dashed border-input bg-surface pl-3 pr-1">
       <input
         value={value}
         onChange={(e) => onChange(e.target.value)}
@@ -110,14 +165,14 @@ export function ChipInput({
         placeholder="직접 입력"
         maxLength={CHIP_MAX_LENGTH}
         aria-label={label}
-        className="w-20 bg-transparent text-[13px] text-snow transition-[width] placeholder:text-frost-dim focus:w-[12.5em] focus:outline-none [&:not(:placeholder-shown)]:w-[12.5em]"
+        className="w-20 bg-transparent text-[13px] text-foreground transition-[width] placeholder:text-subtle focus:w-[12.5em] focus:outline-none [&:not(:placeholder-shown)]:w-[12.5em]"
       />
       {value && (
-        <span className="ml-1 font-mono text-[10.5px] tabular-nums text-frost-dim" aria-live="polite">
+        <span className="ml-1 tabular-nums text-[10.5px] tabular-nums text-subtle" aria-live="polite">
           {value.length}/{CHIP_MAX_LENGTH}
         </span>
       )}
-      <button type="button" onClick={onAdd} aria-label={`${label} 추가`} className="flex size-7 items-center justify-center rounded-full text-frost hover:bg-white/10">
+      <button type="button" onClick={onAdd} aria-label={`${label} 추가`} className="flex size-7 items-center justify-center rounded-full text-muted-foreground hover:bg-muted">
         <Plus className="size-3.5" />
       </button>
     </span>
@@ -139,7 +194,7 @@ export function submitOnEnter(e: KeyboardEvent<HTMLTextAreaElement>) {
 }
 
 const fieldBase =
-  'w-full rounded-2xl border border-white/10 bg-night-900/70 px-4 text-[15px] text-snow placeholder:text-frost-dim/70 transition-colors focus:border-gold/70 focus:outline-none focus:ring-4 focus:ring-gold/10'
+  'w-full rounded-[10px] border border-input bg-surface px-4 text-base text-foreground placeholder:text-muted-foreground/70 transition-[border-color,box-shadow] outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/15 aria-invalid:border-destructive'
 
 export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(function Input(
   { className, ...rest },
@@ -168,11 +223,11 @@ export function Field({
   return (
     <label className="block">
       <span className="mb-2 flex items-baseline justify-between gap-3">
-        <span className="text-sm font-semibold text-snow">
+        <span className="text-sm font-semibold text-foreground">
           {label}
-          {required && <span className="ml-1 text-nose-soft">*</span>}
+          {required && <span className="ml-0.5 text-primary">*</span>}
         </span>
-        {hint && <span className="text-xs text-frost-dim">{hint}</span>}
+        {hint && <span className="text-[13px] text-muted-foreground">{hint}</span>}
       </span>
       {children}
     </label>
@@ -191,18 +246,19 @@ export function Pill({
   dot?: boolean
   className?: string
 }) {
+  // 시안 배지: neutral·brand·warning·success
   const tones = {
-    frost: 'bg-white/[0.07] text-frost border-white/10',
-    nose: 'bg-nose/15 text-nose-soft border-nose/30',
-    gold: 'bg-gold/15 text-gold border-gold/30',
-    pine: 'bg-pine/20 text-pine-soft border-pine-soft/30',
-    ink: 'bg-ink/[0.06] text-ink-soft border-ink/10',
+    frost: 'bg-muted text-muted-foreground',
+    nose: 'bg-brand-tint text-brand-ink',
+    gold: 'bg-warning-tint text-warning-ink',
+    pine: 'bg-success-tint text-success',
+    ink: 'bg-muted text-muted-foreground',
   }
-  const dots = { frost: 'bg-frost', nose: 'bg-nose-soft', gold: 'bg-gold', pine: 'bg-pine-soft', ink: 'bg-ink-soft' }
+  const dots = { frost: 'bg-muted-foreground', nose: 'bg-primary', gold: 'bg-warning-ink', pine: 'bg-success', ink: 'bg-muted-foreground' }
   return (
     <span
       className={cx(
-        'inline-flex h-6 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 text-[11px] font-semibold tracking-wide',
+        'inline-flex w-fit items-center gap-1.5 whitespace-nowrap rounded-[6px] px-2 py-0.5 text-[12px] font-semibold leading-5',
         tones[tone],
         className,
       )}
@@ -233,7 +289,7 @@ export function ScoreRing({
   const v = Math.max(0, Math.min(100, Math.round(value)))
   const r = 42
   const c = 2 * Math.PI * r
-  const color = v >= 75 ? '#E5383B' : v >= 55 ? '#F4C152' : '#7A8194'
+  const color = v >= 75 ? '#D93033' : v >= 55 ? '#F4C152' : '#8B95A1'
   return (
     <div className="relative shrink-0" style={{ width: size, height: size }}>
       <svg viewBox="0 0 100 100" className="size-full -rotate-90">
@@ -259,10 +315,10 @@ export function ScoreRing({
         />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center leading-none">
-        <span className={cx('font-display text-[1.7em]', tone === 'paper' ? 'text-ink' : 'text-snow')} style={{ fontSize: size * 0.3 }}>
+        <span className={cx('font-display text-[1.7em]', tone === 'paper' ? 'text-foreground' : 'text-foreground')} style={{ fontSize: size * 0.3 }}>
           {v}
         </span>
-        <span className={cx('mt-1 text-[10px] font-semibold tracking-widest', tone === 'paper' ? 'text-ink-soft' : 'text-frost-dim')}>
+        <span className={cx('mt-1 text-[10px] font-semibold', tone === 'paper' ? 'text-muted-foreground' : 'text-subtle')}>
           {label}
         </span>
       </div>
@@ -280,7 +336,7 @@ export function Stamp({ text, sub, gray, size = 112 }: { text: string; sub?: str
     >
       <span style={{ fontSize: size * 0.27, lineHeight: 1 }}>{text}</span>
       {sub && (
-        <span className="mt-1 font-mono tracking-widest" style={{ fontSize: size * 0.085 }}>
+        <span className="mt-1 tabular-nums" style={{ fontSize: size * 0.085 }}>
           {sub}
         </span>
       )}
@@ -301,7 +357,7 @@ export function TypingDots({ className }: { className?: string }) {
 
 export function Spinner({ label }: { label?: string }) {
   return (
-    <div className="flex flex-col items-center justify-center gap-3 py-16 text-frost">
+    <div className="flex flex-col items-center justify-center gap-3 py-16 text-muted-foreground">
       <Loader2 className="size-6 animate-spin" />
       {label && <p className="text-sm">{label}</p>}
     </div>
@@ -311,7 +367,7 @@ export function Spinner({ label }: { label?: string }) {
 export function ErrorNote({ children }: { children: ReactNode }) {
   if (!children) return null
   return (
-    <p role="alert" className="rounded-xl border border-nose/30 bg-nose/10 px-3.5 py-2.5 text-[13px] leading-relaxed text-nose-soft">
+    <p role="alert" className="rounded-[10px] bg-destructive-tint px-3.5 py-2.5 text-[13px] leading-relaxed text-destructive">
       {children}
     </p>
   )
@@ -321,10 +377,76 @@ export function SectionTitle({ eyebrow, title, action }: { eyebrow?: string; tit
   return (
     <div className="mb-4 flex items-end justify-between gap-4">
       <div>
-        {eyebrow && <p className="label-mono mb-1.5 text-gold/90">{eyebrow}</p>}
-        <h2 className="text-xl font-bold tracking-tight text-snow sm:text-[22px]">{title}</h2>
+        {eyebrow && <p className="mb-1.5 text-[13px] font-semibold text-brand-ink">{eyebrow}</p>}
+        <h2 className="text-[20px] font-semibold text-foreground sm:text-[24px]">{title}</h2>
       </div>
       {action}
+    </div>
+  )
+}
+
+/* ── 화면에 들어오면 0부터 세어 올라가는 숫자 ─────────── */
+export const prefersReducedMotion = () =>
+  typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+export function CountUp({ to, duration = 1100 }: { to: number; duration?: number }) {
+  const [value, setValue] = useState(() => (prefersReducedMotion() ? to : 0))
+  const ref = useRef<HTMLSpanElement>(null)
+  useEffect(() => {
+    if (prefersReducedMotion() || !ref.current) {
+      setValue(to)
+      return
+    }
+    let raf = 0
+    let start: number | undefined
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return
+      observer.disconnect()
+      const tick = (t: number) => {
+        start ??= t
+        const p = Math.min(1, (t - start) / duration)
+        setValue(Math.round(to * (1 - Math.pow(1 - p, 4))))
+        if (p < 1) raf = requestAnimationFrame(tick)
+      }
+      raf = requestAnimationFrame(tick)
+    })
+    observer.observe(ref.current)
+    return () => {
+      observer.disconnect()
+      cancelAnimationFrame(raf)
+    }
+  }, [to, duration])
+  return <span ref={ref} className="tabular-nums">{value}</span>
+}
+
+/* ── 밑줄형 탭: 알약형 대신 위치와 굵기로 현재 탭을 표시 ─── */
+export function UnderlineTabs<T extends string>({
+  tabs, value, onChange, label, trailing,
+}: {
+  tabs: { key: T; label: ReactNode }[]
+  value: T
+  onChange: (key: T) => void
+  label: string
+  trailing?: ReactNode
+}) {
+  return (
+    <div role="tablist" aria-label={label} className="no-scrollbar flex w-full items-end gap-6 overflow-x-auto border-b border-border">
+      {tabs.map((t) => (
+        <button
+          key={t.key}
+          type="button"
+          role="tab"
+          aria-selected={value === t.key}
+          onClick={() => onChange(t.key)}
+          className={cx(
+            '-mb-px flex h-11 shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 text-[15px] font-semibold outline-none transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/30',
+            value === t.key ? 'border-foreground text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground',
+          )}
+        >
+          {t.label}
+        </button>
+      ))}
+      {trailing && <span className="mb-3 ml-auto shrink-0 text-[12px] text-subtle">{trailing}</span>}
     </div>
   )
 }

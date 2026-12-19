@@ -1,376 +1,266 @@
-import { memo, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { MutableRefObject, ReactNode } from 'react'
 import type { PublicRudolph } from '../lib/api'
 import { VILLAGE_MUTTERS } from '../lib/options'
-import Rudolph from './Rudolph'
-import { cx } from './ui'
+import { rudolphSprite } from './Rudolph'
+import { Img, asset, cx, prefersReducedMotion } from './ui'
 
 type Props = {
   residents: PublicRudolph[]
   selectedId?: string | null
   onSelect?: (r: PublicRudolph) => void
-  className?: string
-  /** 최대 몇 마리까지 걸어다니게 할지 */
+  /** 넓은 화면에서 마을 왼쪽 위에 겹쳐 보여 줄 인사말 */
+  intro?: ReactNode
+  /** 오른쪽 위 근무 현황 배지 */
+  badges?: ReactNode
+  /** 랜딩처럼 높이를 줄일 때 */
+  compact?: boolean
+  /** 최대 몇 마리까지 뛰어다니게 할지 */
   max?: number
-  interactive?: boolean
 }
 
-// 시드 고정 난수 — 렌더마다 별 위치가 바뀌지 않게
-function seeded(seed: number) {
-  let s = seed
-  return () => {
-    s = (s * 16807) % 2147483647
-    return (s - 1) / 2147483646
-  }
-}
+// 앞줄일수록 크게 (bottom %, 크기 비율, 겹침 순서)
+const LANES = [
+  { bottom: 5, scale: 1, z: 40 },
+  { bottom: 13, scale: 0.88, z: 30 },
+  { bottom: 22, scale: 0.76, z: 20 },
+]
+
 function hash(str: string) {
   let h = 7
   for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) % 2147483647
   return h || 1
 }
 
-const BULB_COLORS = ['#E5383B', '#F4C152', '#4FD1A5', '#5FB4FF', '#FF8FB1']
-
-export default function Village({ residents, selectedId, onSelect, className, max = 14, interactive = true }: Props) {
-  const box = useRef<HTMLDivElement>(null)
-  const [width, setWidth] = useState(1100)
-
-  // 좁은 화면에서는 마릿수를 줄여 이름표 겹침 방지
-  useEffect(() => {
-    const el = box.current
-    if (!el) return
-    const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width))
-    observer.observe(el)
-    return () => observer.disconnect()
-  }, [])
-
-  const capacity = Math.max(4, Math.min(max, Math.floor(width / 84)))
+export default function Village({ residents, selectedId, onSelect, intro, badges, compact, max = 10 }: Props) {
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const paused = useRef<string | null>(null)
   const shown = useMemo(() => {
     const mine = residents.filter((r) => r.is_me)
     const others = residents.filter((r) => !r.is_me)
-    return [...mine, ...others].slice(0, capacity)
-  }, [residents, capacity])
+    return [...mine, ...others].slice(0, max)
+  }, [residents, max])
+
+  // 모바일은 가로로 밀어 보는 무대 → 처음엔 가운데(카페)부터
+  useEffect(() => {
+    const el = scrollRef.current
+    if (el && el.scrollWidth > el.clientWidth) el.scrollLeft = (el.scrollWidth - el.clientWidth) / 2
+  }, [])
 
   return (
-    <div
-      ref={box}
-      className={cx(
-        'relative isolate h-[340px] w-full overflow-hidden rounded-[28px] border border-white/10 sm:h-[380px]',
-        className,
-      )}
-      style={{ background: 'linear-gradient(180deg,#070d1b 0%,#0f1d38 38%,#1d3560 72%,#35568a 100%)' }}
-    >
-      <Scenery />
-      {shown.map((r, i) => (
-        <Walker
-          // 보이는 인원이 바뀌면(화면 폭 변화 등) 자리를 다시 고르게 배분
-          key={`${r.user_id}:${shown.length}`}
-          resident={r}
-          index={i}
-          total={shown.length}
-          selected={selectedId === r.user_id}
-          onSelect={interactive ? onSelect : undefined}
-        />
-      ))}
-      {/* 전경 눈 언덕 */}
-      <svg
-        aria-hidden
-        viewBox="0 0 1200 60"
-        preserveAspectRatio="none"
-        className="pointer-events-none absolute inset-x-0 bottom-0 z-[60] h-5 w-full"
-      >
-        <path d="M0 60 L0 30 C150 6 300 44 480 26 C680 6 820 46 1000 24 C1090 14 1150 22 1200 30 L1200 60 Z" fill="#ffffff" />
-      </svg>
-    </div>
+    <section aria-label="루돌프 마을" className="relative -mx-4 md:mx-0">
+      <div ref={scrollRef} className="no-scrollbar overflow-x-auto overscroll-x-contain md:overflow-visible">
+        <div
+          className={cx(
+            'relative h-[440px] min-w-[860px] overflow-hidden bg-cream [--runner:64px] md:min-w-0 md:rounded-2xl md:[--runner:clamp(64px,6.4vw,96px)]',
+            compact ? 'md:h-[clamp(460px,52vh,560px)]' : 'md:h-[clamp(560px,72vh,720px)]',
+          )}
+        >
+          <svg aria-hidden viewBox="0 0 1200 400" preserveAspectRatio="none" className="absolute inset-x-0 bottom-[27%] h-[26%] w-full">
+            <path d="M0 260 C 180 150 340 170 520 220 S 860 120 1200 210 L1200 400 L0 400Z" fill="#f8f4ec" />
+            <path d="M0 320 C 220 240 420 280 640 300 S 1000 230 1200 280 L1200 400 L0 400Z" fill="#fcfaf6" />
+          </svg>
+          <div aria-hidden className="absolute inset-x-0 bottom-0 h-[34%] bg-[#fcfaf6]" />
+
+          <Img name="pine-tall" className="sway absolute bottom-[28%] left-[1%] z-[5] w-[9%]" />
+          <Img name="house-red" className="absolute bottom-[27%] left-[9%] z-[6] w-[13%]" />
+          <Img name="lamp" className="absolute bottom-[27%] left-[24%] z-[6] w-[4%]" />
+          <Img name="bench" className="absolute bottom-[26%] left-[30%] z-[6] w-[8%]" />
+          <Img name="cafe" className="absolute bottom-[27%] left-[63%] z-[6] w-[13%]" />
+          <Img name="house-cream" className="absolute bottom-[27%] right-[5%] z-[5] w-[13%]" />
+          <Img name="pine-small" className="sway absolute bottom-[28%] right-[0.5%] z-[4] w-[6%] [animation-delay:-2s]" />
+          <Img name="snowman" className="absolute bottom-[3%] left-[3%] z-[50] w-[7%]" />
+          <Img name="signpost" className="absolute bottom-[3%] left-[20%] z-[50] w-[7%]" />
+          <Img name="mailbox" className="absolute bottom-[3%] right-[15%] z-[50] w-[5%]" />
+          <Img name="gifts" className="absolute bottom-[3%] right-[3%] z-[50] w-[8%]" />
+          <Img name="table" className="absolute bottom-[17%] left-1/2 z-[25] w-[clamp(96px,11%,150px)] -translate-x-1/2" />
+
+          {shown.map((r, idx) => (
+            <Runner
+              key={r.user_id}
+              resident={r}
+              idx={idx}
+              paused={paused}
+              selected={selectedId === r.user_id}
+              onSelect={onSelect}
+            />
+          ))}
+          <Snowfall />
+
+          {intro && <div className="absolute left-10 top-10 z-[60] hidden max-w-[600px] md:block">{intro}</div>}
+          {badges && (
+            <div className="absolute left-1/2 top-5 z-[60] flex -translate-x-1/2 items-center gap-2 md:left-auto md:right-10 md:top-10 md:translate-x-0 md:flex-col md:items-end">
+              {badges}
+            </div>
+          )}
+        </div>
+      </div>
+      <p className="mt-3 text-center text-[13px] text-muted-foreground">
+        <span className="md:hidden">옆으로 밀어서 마을을 둘러보세요. </span>
+        {onSelect ? '루돌프를 누르면 누구의 비서인지 보여요' : '마을 루돌프들이 오늘도 주인님 대신 일하는 중입니다'}
+      </p>
+    </section>
   )
 }
 
-/* ── 배경 ─────────────────────────────────────────────── */
-const Scenery = memo(function Scenery() {
-  const stars = useMemo(() => {
-    const rnd = seeded(20261225)
-    return Array.from({ length: 46 }, () => ({
-      x: rnd() * 100,
-      y: rnd() * 48,
-      r: 1 + rnd() * 1.6,
-      d: rnd() * 3.2,
-    }))
-  }, [])
-  const bulbs = useMemo(() => Array.from({ length: 21 }, (_, i) => i), [])
-
+/** 마을 오른쪽 위 배지: 근무 중인 마릿수 + 진행 중인 소개팅 */
+export function VillageBadges({ working, meeting }: { working: number; meeting: number }) {
   return (
     <>
-      {/* 오로라 */}
-      <div
-        aria-hidden
-        className="pointer-events-none absolute -inset-x-20 top-2 h-40 opacity-60 blur-2xl"
-        style={{
-          background:
-            'linear-gradient(100deg, transparent 10%, rgba(79,209,165,.35) 35%, rgba(95,180,255,.28) 55%, rgba(167,139,250,.25) 72%, transparent 90%)',
-          animation: 'aurora 14s ease-in-out infinite',
-        }}
-      />
-      {/* 별 */}
-      <div aria-hidden className="pointer-events-none absolute inset-0">
-        {stars.map((s, i) => (
-          <span
-            key={i}
-            className="absolute animate-twinkle rounded-full bg-white"
-            style={{ left: `${s.x}%`, top: `${s.y}%`, width: s.r, height: s.r, animationDelay: `${s.d}s` }}
-          />
-        ))}
-      </div>
-      {/* 달 */}
-      <div
-        aria-hidden
-        className="pointer-events-none absolute right-[9%] top-[13%] size-14 rounded-full sm:size-16"
-        style={{
-          background: 'radial-gradient(circle at 35% 35%, #fffdf2, #f6e7b4 60%, #e9d28c)',
-          boxShadow: '0 0 0 10px rgba(246,231,180,.06), 0 0 60px 18px rgba(246,231,180,.28)',
-        }}
-      />
-
-      {/* 산 · 마을 · 눈밭 */}
-      <svg
-        aria-hidden
-        viewBox="0 0 1200 400"
-        preserveAspectRatio="xMidYMax slice"
-        className="pointer-events-none absolute inset-0 size-full"
-      >
-        <defs>
-          <linearGradient id="v-ground" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="#f3f7fd" />
-            <stop offset="1" stopColor="#c8d7ee" />
-          </linearGradient>
-          <linearGradient id="v-hill" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="#a9bfe0" />
-            <stop offset="1" stopColor="#7f9bc7" />
-          </linearGradient>
-          <radialGradient id="v-window" cx="50%" cy="50%" r="60%">
-            <stop offset="0" stopColor="#fff1b8" />
-            <stop offset="1" stopColor="#f4c152" />
-          </radialGradient>
-        </defs>
-
-        {/* 먼 산 */}
-        <path d="M0 262 L120 190 L210 236 L330 150 L470 250 L560 204 L690 262 L800 176 L930 250 L1040 196 L1200 268 L1200 400 L0 400 Z" fill="#1b2f55" />
-        <path d="M330 150 L362 174 L346 172 L330 186 L316 172 L300 176 Z M800 176 L828 198 L812 196 L800 208 L786 196 L772 200 Z M120 190 L142 208 L128 207 L118 216 L104 206 Z" fill="#dfe8f6" opacity="0.8" />
-
-        {/* 중간 언덕 */}
-        <path d="M0 290 C140 236 300 250 440 276 C600 306 720 240 900 250 C1040 258 1130 276 1200 262 L1200 400 L0 400 Z" fill="url(#v-hill)" />
-
-        {/* 나무들 */}
-        {[
-          [70, 268, 1.1], [150, 254, 0.8], [300, 262, 0.9], [520, 286, 0.75], [640, 272, 1], [860, 250, 0.85],
-          [1010, 256, 1.15], [1130, 268, 0.9],
-        ].map(([x, y, k], i) => (
-          <g key={i} transform={`translate(${x} ${y}) scale(${k})`}>
-            <rect x="-4" y="-6" width="8" height="18" fill="#3a2a20" />
-            <path d="M0 -76 L26 -36 L12 -36 L32 -8 L-32 -8 L-12 -36 L-26 -36 Z" fill="#124a39" />
-            <path d="M0 -76 L14 -54 L4 -56 L-6 -50 L-14 -54 Z M-12 -36 L12 -36 L20 -24 L6 -28 L-8 -22 L-20 -24 Z" fill="#eef4fb" />
-          </g>
-        ))}
-
-        {/* 오두막(미팅룸) 3채 */}
-        {[
-          [214, 292, 'ROOM 01'],
-          [600, 300, 'ROOM 02'],
-          [948, 286, 'ROOM 03'],
-        ].map(([x, y, label], i) => (
-          <g key={i} transform={`translate(${x} ${y})`}>
-            <rect x="20" y="-74" width="12" height="26" fill="#5a3b2a" />
-            <circle cx="26" cy="-86" r="7" fill="#fff" opacity="0.22">
-              <animate attributeName="cy" values="-86;-112" dur="4s" repeatCount="indefinite" begin={`${i * 1.2}s`} />
-              <animate attributeName="opacity" values="0.3;0" dur="4s" repeatCount="indefinite" begin={`${i * 1.2}s`} />
-            </circle>
-            <rect x="-52" y="-44" width="104" height="60" rx="4" fill="#6b4630" />
-            <path d="M-52 -30 h104 M-52 -14 h104 M-52 2 h104" stroke="#573726" strokeWidth="2" />
-            <path d="M-64 -42 L0 -86 L64 -42 Z" fill="#8b2f2f" />
-            <path d="M-64 -42 L0 -86 L64 -42 L52 -44 L0 -78 L-52 -44 Z" fill="#f4f8fd" />
-            <rect x="-38" y="-30" width="24" height="24" rx="3" fill="url(#v-window)" />
-            <path d="M-26 -30 v24 M-38 -18 h24" stroke="#6b4630" strokeWidth="2.5" />
-            <rect x="14" y="-30" width="24" height="24" rx="3" fill="url(#v-window)" />
-            <path d="M26 -30 v24 M14 -18 h24" stroke="#6b4630" strokeWidth="2.5" />
-            <rect x="-10" y="-22" width="20" height="38" rx="3" fill="#3f2a1e" />
-            <circle cx="5" cy="-2" r="1.8" fill="#f4c152" />
-            <circle cx="0" cy="-34" r="7" fill="#1f7a5c" />
-            <circle cx="0" cy="-34" r="2.4" fill="#e5383b" />
-            <g transform="translate(0 -98)">
-              <rect x="-34" y="-11" width="68" height="20" rx="5" fill="#0c1628" opacity="0.82" />
-              <text x="0" y="3.5" textAnchor="middle" fontFamily="DM Mono, monospace" fontSize="10" letterSpacing="1.5" fill="#f4c152">
-                {label}
-              </text>
-            </g>
-          </g>
-        ))}
-
-        {/* 눈밭 */}
-        <path d="M0 316 C180 292 340 312 520 306 C720 298 860 318 1040 304 C1110 298 1160 300 1200 304 L1200 400 L0 400 Z" fill="url(#v-ground)" />
-        <path d="M120 344 q40 -8 80 0 M520 366 q50 -9 100 0 M860 340 q36 -7 72 0" stroke="#b5c8e6" strokeWidth="3" strokeLinecap="round" fill="none" opacity="0.7" />
-      </svg>
-
-      {/* 꼬마전구 */}
-      <svg aria-hidden viewBox="0 0 1200 70" preserveAspectRatio="none" className="pointer-events-none absolute inset-x-0 top-0 z-10 h-12 w-full">
-        <path d="M0 6 Q150 54 300 12 T600 12 T900 12 T1200 6" fill="none" stroke="rgba(255,255,255,.22)" strokeWidth="2" vectorEffect="non-scaling-stroke" />
-      </svg>
-      <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 z-10 h-12">
-        {bulbs.map((i) => {
-          const t = (i + 0.5) / bulbs.length
-          const seg = (t * 4) % 1
-          const y = 6 + Math.sin(seg * Math.PI) * 24
-          const color = BULB_COLORS[i % BULB_COLORS.length]
-          return (
-            <span
-              key={i}
-              className="absolute size-2 animate-bulb rounded-full"
-              style={{
-                left: `${t * 100}%`,
-                top: y,
-                background: color,
-                boxShadow: `0 0 10px 2px ${color}`,
-                animationDelay: `${(i % 5) * 0.4}s`,
-              }}
-            />
-          )
-        })}
-      </div>
+      <span className="flex items-center gap-2 rounded-[8px] bg-surface px-3 py-1.5 text-[13px] font-semibold">
+        <span className="relative flex size-2">
+          <span className="absolute inline-flex size-full animate-ping rounded-full bg-mint opacity-75 motion-reduce:animate-none" />
+          <span className="relative inline-flex size-2 rounded-full bg-mint" />
+        </span>
+        지금 {working}마리 근무 중
+      </span>
+      {meeting > 0 && (
+        <span className="rounded-[8px] bg-primary px-3 py-1.5 text-[13px] font-semibold text-white">소개팅 {meeting}건 진행 중</span>
+      )}
     </>
   )
-})
+}
 
-/* ── 걸어다니는 루돌프 한 마리 ────────────────────────── */
-function Walker({
-  resident,
-  index,
-  total,
+/* ── 뛰어다니는 루돌프 한 마리 ────────────────────────── */
+function Runner({
+  resident: r,
+  idx,
+  paused,
   selected,
   onSelect,
 }: {
   resident: PublicRudolph
-  index: number
-  total: number
+  idx: number
+  paused: MutableRefObject<string | null>
   selected: boolean
   onSelect?: (r: PublicRudolph) => void
 }) {
-  const rnd = useRef(seeded(hash(resident.user_id))).current
-  const lane = useMemo(() => index % 3, [index])
-  const [x, setX] = useState(() => {
-    const slot = (index + 0.5) / Math.max(total, 1)
-    return 6 + slot * 84 + (rnd() - 0.5) * 6
-  })
-  const [duration, setDuration] = useState(0)
-  const [walking, setWalking] = useState(false)
-  const [flip, setFlip] = useState(() => rnd() > 0.5)
+  const elRef = useRef<HTMLDivElement>(null)
+  const imgRef = useRef<HTMLImageElement>(null)
+  const lane = LANES[idx % LANES.length]
+  const seed = hash(r.user_id)
+  const state = useRef({ x: 6 + ((idx * 23) % 86), dir: idx % 2 ? -1 : 1, speed: 4 + (seed % 5), restUntil: 0, nextTurn: 0 })
   const [mutter, setMutter] = useState<string | null>(null)
-  const xRef = useRef(x)
+  const meeting = r.status === 'meeting'
+  const holdStill = selected || meeting
 
+  // 좌우로 뛰다가 가끔 멈추거나 방향을 바꿈 (requestAnimationFrame으로 위치만 갱신)
   useEffect(() => {
-    let alive = true
-    let timers: number[] = []
-    const later = (fn: () => void, ms: number) => {
-      const id = window.setTimeout(() => alive && fn(), ms)
-      timers.push(id)
+    let raf = 0
+    let last: number | undefined
+    const still = prefersReducedMotion()
+    const step = (t: number) => {
+      const s = state.current
+      last ??= t
+      const dt = Math.min(0.05, (t - last) / 1000)
+      last = t
+      const resting = holdStill || paused.current === r.user_id || t < s.restUntil || still
+      if (!resting) {
+        s.x += s.dir * s.speed * dt
+        if (s.x > 92) { s.x = 92; s.dir = -1 }
+        if (s.x < 2) { s.x = 2; s.dir = 1 }
+        if (t > s.nextTurn) {
+          s.nextTurn = t + 4000 + Math.random() * 6000
+          const roll = Math.random()
+          if (roll < 0.3) s.dir *= -1
+          else if (roll < 0.55) s.restUntil = t + 900 + Math.random() * 1400
+        }
+      }
+      if (elRef.current) {
+        elRef.current.style.left = `${s.x}%`
+        elRef.current.style.setProperty('--flip', s.dir < 0 ? '-1' : '1')
+      }
+      if (imgRef.current) imgRef.current.className = resting ? 'idle block w-full' : 'hop block w-full'
+      raf = requestAnimationFrame(step)
     }
+    raf = requestAnimationFrame(step)
+    return () => cancelAnimationFrame(raf)
+  }, [holdStill, paused, r.user_id])
 
-    const wander = () => {
-      const target = Math.max(4, Math.min(90, xRef.current + (Math.random() - 0.5) * 44))
-      const dist = Math.abs(target - xRef.current)
-      const ms = 900 + dist * 190
-      setFlip(target < xRef.current)
-      setDuration(ms)
-      setWalking(true)
-      setX(target)
-      xRef.current = target
-      later(() => setWalking(false), ms)
-      later(wander, ms + 1800 + Math.random() * 5200)
-    }
-    // 주민마다 다른 지점에서 시작해 차례로 돌려 말하기 (여럿이 같은 말을 동시에 하지 않게)
-    let mutterIndex = hash(resident.user_id) % VILLAGE_MUTTERS.length
+  // 주민마다 다른 지점에서 시작해 혼잣말 (여럿이 같은 말을 동시에 하지 않게)
+  useEffect(() => {
+    if (meeting) return
+    let alive = true
+    const timers: number[] = []
+    const later = (fn: () => void, ms: number) => timers.push(window.setTimeout(() => alive && fn(), ms))
+    let mutterIndex = seed % VILLAGE_MUTTERS.length
     const talk = () => {
       mutterIndex = (mutterIndex + 1 + Math.floor(Math.random() * 3)) % VILLAGE_MUTTERS.length
       setMutter(VILLAGE_MUTTERS[mutterIndex])
       later(() => setMutter(null), 2800)
       later(talk, 9000 + Math.random() * 12000)
     }
-
-    later(wander, 600 + Math.random() * 4000)
     later(talk, 1500 + Math.random() * 9000)
     return () => {
       alive = false
       timers.forEach((id) => window.clearTimeout(id))
-      timers = []
     }
-  }, [])
+  }, [meeting, seed])
 
-  const bottom = [74, 50, 28][lane]
-  const scale = [0.74, 0.88, 1][lane]
-  const size = resident.is_me ? 86 : 74
-  const meeting = resident.status === 'meeting'
+  const label = r.is_me ? `내 비서 ${r.rudolph_name}` : meeting ? `${r.rudolph_name} · 소개팅 중` : mutter ?? r.rudolph_name
+  const showLabel = r.is_me || selected || meeting || !!mutter
 
   return (
     <div
+      ref={elRef}
       className="absolute"
-      style={{
-        left: `${x}%`,
-        bottom,
-        zIndex: 20 + lane * 10 + (resident.is_me ? 5 : 0),
-        transition: `left ${duration}ms linear`,
-        transform: `translateX(-50%) scale(${scale})`,
-        transformOrigin: 'bottom center',
-      }}
+      style={{ bottom: `${lane.bottom}%`, zIndex: lane.z + (r.is_me ? 5 : 0), width: `calc(var(--runner) * ${r.is_me ? 1.08 : lane.scale})` }}
+      onMouseEnter={() => (paused.current = r.user_id)}
+      onMouseLeave={() => paused.current === r.user_id && (paused.current = null)}
     >
-      {/* 말풍선 */}
-      {(mutter || meeting) && (
-        <div className="pointer-events-none absolute -top-7 left-1/2 z-10 -translate-x-1/2 animate-pop whitespace-nowrap">
-          <span
-            className={cx(
-              'relative inline-block rounded-full px-2.5 py-1 text-[11px] font-semibold shadow-lg',
-              meeting ? 'bg-nose text-white' : 'bg-white text-ink',
-            )}
-          >
-            {meeting ? '소개팅 중 💬' : mutter}
-            <span
-              className={cx(
-                'absolute left-1/2 top-full size-2 -translate-x-1/2 -translate-y-1 rotate-45',
-                meeting ? 'bg-nose' : 'bg-white',
-              )}
-            />
-          </span>
-        </div>
-      )}
-
       <button
         type="button"
-        onClick={onSelect ? () => onSelect(resident) : undefined}
+        onClick={onSelect ? () => onSelect(r) : undefined}
         tabIndex={onSelect ? 0 : -1}
-        aria-label={`${resident.rudolph_name} (${resident.nickname}님의 루돌프)`}
+        aria-label={`${r.rudolph_name}, ${r.nickname} 주인님의 비서`}
         className={cx(
-          'group relative block bg-transparent p-0 outline-none',
+          'group relative block w-full rounded-full outline-none focus-visible:ring-[3px] focus-visible:ring-ring/40',
           onSelect ? 'cursor-pointer' : 'cursor-default',
         )}
       >
-        {(resident.is_me || selected) && (
-          <span
-            aria-hidden
-            className={cx(
-              'absolute bottom-0 left-1/2 h-4 w-16 -translate-x-1/2 rounded-[50%] blur-[2px]',
-              resident.is_me ? 'bg-gold/80' : 'bg-white/70',
-            )}
-          />
-        )}
-        <div className={cx(walking && 'animate-hop')}>
-          <div style={{ transform: flip ? 'scaleX(-1)' : undefined }} className="transition-transform duration-200 group-hover:-translate-y-1">
-            <Rudolph style={resident.style} size={size} variant="walker" walking={walking} glow={false} />
-          </div>
-        </div>
         <span
           className={cx(
-            'absolute left-1/2 top-full mt-0.5 -translate-x-1/2 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-bold tracking-tight shadow',
-            resident.is_me ? 'bg-gold text-ink' : selected ? 'bg-white text-ink' : 'bg-night-900/80 text-snow',
+            'absolute -top-7 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-[6px] px-2 py-0.5 text-[12px] font-semibold transition',
+            r.is_me || meeting ? 'bg-primary text-white' : 'bg-surface',
+            !showLabel && 'opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100',
           )}
         >
-          {resident.is_me ? `★ ${resident.rudolph_name}` : resident.rudolph_name}
+          {showLabel ? label : r.rudolph_name}
         </span>
+        <span className="block" style={{ transform: 'scaleX(var(--flip))' }}>
+          <img ref={imgRef} src={asset(rudolphSprite(r.style))} alt="" draggable={false} className="hop block w-full" />
+        </span>
+        <span
+          className={cx(
+            'absolute -bottom-1 left-1/2 h-3 w-3/4 -translate-x-1/2 rounded-[50%] blur-[3px]',
+            selected ? 'bg-primary/40' : 'bg-navy/15',
+          )}
+        />
       </button>
+    </div>
+  )
+}
+
+function Snowfall() {
+  const flakes = useMemo(
+    () =>
+      Array.from({ length: 32 }, (_, i) => ({
+        left: `${(i * 29) % 100}%`,
+        size: 2 + ((i * 7) % 4) * 2,
+        dur: 8 + ((i * 13) % 9),
+        delay: -((i * 3) % 12),
+        opacity: 0.5 + ((i * 11) % 5) / 10,
+      })),
+    [],
+  )
+  return (
+    <div aria-hidden className="snowfall pointer-events-none absolute inset-0 z-[45] overflow-hidden">
+      {flakes.map((f, i) => (
+        <span
+          key={i}
+          style={{ left: f.left, width: f.size, height: f.size, opacity: f.opacity, animationDuration: `${f.dur}s`, animationDelay: `${f.delay}s` }}
+        />
+      ))}
     </div>
   )
 }

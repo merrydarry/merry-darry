@@ -203,22 +203,21 @@ export default function OnboardingModal({
     >
       {/* ── 좌측 무대: 미리보기 + 진행 단계 (넓은 화면) ───── */}
       <aside
-        className="relative hidden w-[292px] shrink-0 flex-col border-r border-white/10 lg:flex"
-        style={{ background: 'radial-gradient(280px 220px at 50% 26%, rgba(244,193,82,.2), transparent 70%), linear-gradient(180deg,#182c50,#0b1424)' }}
+        className="relative hidden w-[292px] shrink-0 flex-col border-r border-border bg-cream lg:flex"
       >
         <div className="px-6 pt-6">
           <Pill tone="gold">{mode === 'edit' ? '인사 기록 수정' : '루돌프 채용 절차'}</Pill>
         </div>
         <div className="relative flex h-[214px] items-end justify-center">
-          <span aria-hidden className="absolute bottom-2 h-5 w-40 rounded-[50%] bg-black/40 blur-md" />
+          <span aria-hidden className="absolute bottom-2 h-5 w-40 rounded-[50%] bg-navy/15 blur-md" />
           <div className="relative animate-float">
             <Rudolph style={draft.style} size={188} />
           </div>
         </div>
-        <div className="mx-5 mt-3 rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-3">
-          <p className="label-mono text-gold">사원증</p>
-          <p className="mt-1 truncate text-[17px] font-bold text-snow">{rudolphName}</p>
-          <p className="mt-0.5 truncate text-[12.5px] text-frost">
+        <div className="mx-5 mt-3 rounded-2xl border border-border bg-muted px-4 py-3">
+          <p className="label-mono text-brand-ink">사원증</p>
+          <p className="mt-1 truncate text-[17px] font-bold text-foreground">{rudolphName}</p>
+          <p className="mt-0.5 truncate text-[12.5px] text-muted-foreground">
             {draft.nickname.trim() ? `${draft.nickname.trim()} 주인님 전담` : '담당 주인님 미정'} · {TONE[draft.tone].label}
           </p>
         </div>
@@ -236,18 +235,18 @@ export default function OnboardingModal({
                   onClick={() => reachable && (setError(''), setStep(i))}
                   className={cx(
                     'flex w-full items-center gap-3 rounded-2xl border px-3 py-2 text-left transition-colors',
-                    active ? 'border-gold/40 bg-gold/10' : 'border-transparent hover:bg-white/5 disabled:hover:bg-transparent',
+                    active ? 'border-primary/40 bg-brand-tint' : 'border-transparent hover:bg-muted disabled:hover:bg-transparent',
                   )}
                 >
                   <span
                     className={cx(
                       'flex size-7 shrink-0 items-center justify-center rounded-full text-[12px] font-bold',
-                      active ? 'bg-gold text-ink' : done ? 'bg-pine text-white' : 'bg-white/10 text-frost-dim',
+                      active ? 'bg-foreground text-white' : done ? 'bg-success text-white' : 'bg-muted text-subtle',
                     )}
                   >
                     {done && !active ? <Check className="size-3.5" /> : i + 1}
                   </span>
-                  <span className={cx('whitespace-nowrap text-sm font-semibold', active ? 'text-snow' : done ? 'text-frost' : 'text-frost-dim')}>
+                  <span className={cx('whitespace-nowrap text-sm font-semibold', active ? 'text-foreground' : done ? 'text-muted-foreground' : 'text-subtle')}>
                     {s.label}
                   </span>
                 </button>
@@ -255,23 +254,23 @@ export default function OnboardingModal({
             )
           })}
         </ol>
-        <p className="px-6 pb-5 text-[11.5px] leading-relaxed text-frost-dim">창을 닫아도 입력한 단계까지는 저장됩니다.</p>
+        <p className="px-6 pb-5 text-[11.5px] leading-relaxed text-subtle">창을 닫아도 입력한 단계까지는 저장됩니다.</p>
       </aside>
 
       {/* ── 우측: 단계별 폼 ─────────────────────────────── */}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <header className="flex items-start gap-3 px-5 pb-4 pt-5 sm:px-8 sm:pt-7">
-          <span className="flex size-12 shrink-0 items-end justify-center overflow-hidden rounded-2xl bg-night-700 ring-1 ring-white/10 lg:hidden">
+          <span className="flex size-12 shrink-0 items-end justify-center overflow-hidden rounded-2xl bg-cream ring-1 ring-border lg:hidden">
             <Rudolph style={draft.style} size={46} glow={false} />
           </span>
           <div className="min-w-0 flex-1">
-            <p className="label-mono text-gold">
+            <p className="label-mono text-brand-ink">
               {finishing ? current.label : `Step ${step + 1} / 4 · ${current.label}`}
             </p>
-            <h2 className="mt-1.5 text-[21px] font-bold leading-tight tracking-tight text-snow sm:text-[26px]">
+            <h2 className="mt-1.5 text-[21px] font-bold leading-tight tracking-tight text-foreground sm:text-[26px]">
               {finishing && !briefingReady ? `${rudolphName} 출근 준비 중` : current.title}
             </h2>
-            <p className="mt-1 text-[13px] text-frost sm:text-sm">{finishing && !briefingReady ? '잠시만 기다려 주세요.' : current.sub}</p>
+            <p className="mt-1 text-[13px] text-muted-foreground sm:text-sm">{finishing && !briefingReady ? '잠시만 기다려 주세요.' : current.sub}</p>
           </div>
           {canSample && (
             <Button variant="ghost" size="sm" icon={<Wand2 className="size-3.5" />} onClick={fillSample} className="shrink-0">
@@ -284,7 +283,7 @@ export default function OnboardingModal({
             onClick={onClose}
             disabled={busy}
             aria-label="닫기"
-            className="flex size-9 shrink-0 items-center justify-center rounded-xl text-frost-dim transition-colors hover:bg-white/10 hover:text-snow disabled:opacity-40"
+            className="flex size-9 shrink-0 items-center justify-center rounded-xl text-subtle transition-colors hover:bg-muted hover:text-foreground disabled:opacity-40"
           >
             <X className="size-4.5" />
           </button>
@@ -293,11 +292,11 @@ export default function OnboardingModal({
         {/* 진행 막대 (좁은 화면) */}
         <div className="flex gap-1.5 px-5 pb-1 sm:px-8 lg:hidden" aria-hidden>
           {STEPS.slice(0, 4).map((s, i) => (
-            <span key={s.key} className={cx('h-1 flex-1 rounded-full transition-colors', i < step || finishing ? 'bg-pine-soft' : i === step ? 'bg-gold' : 'bg-white/10')} />
+            <span key={s.key} className={cx('h-1 flex-1 rounded-full transition-colors', i < step || finishing ? 'bg-success' : i === step ? 'bg-foreground' : 'bg-muted')} />
           ))}
         </div>
 
-        <div ref={body} className="min-h-0 flex-1 overflow-y-auto overscroll-contain border-t border-white/[0.07] px-5 py-6 sm:px-8">
+        <div ref={body} className="min-h-0 flex-1 overflow-y-auto overscroll-contain border-t border-border px-5 py-6 sm:px-8">
           {finishing ? (
             <DoneBody me={me} ready={briefingReady} loadingText={LOADING_LINES[loadingLine]} rudolphName={rudolphName} />
           ) : (
@@ -310,7 +309,7 @@ export default function OnboardingModal({
           )}
         </div>
 
-        <footer className="space-y-3 border-t border-white/[0.07] bg-night-950/50 px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4 sm:px-8">
+        <footer className="space-y-3 border-t border-border bg-muted px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4 sm:px-8">
           <ErrorNote>{error}</ErrorNote>
           {finishing ? (
             <div className="flex items-center justify-between gap-3">
@@ -329,7 +328,7 @@ export default function OnboardingModal({
                   이전
                 </Button>
               ) : (
-                <span className="text-[12px] text-frost-dim">1분이면 끝납니다</span>
+                <span className="text-[12px] text-subtle">1분이면 끝납니다</span>
               )}
               <Button onClick={next} loading={busy} size="lg" className="min-w-36 sm:min-w-40">
                 {step === 3 ? (mode === 'edit' ? '저장하고 브리핑 받기' : '채용 확정') : '다음'}
@@ -376,7 +375,7 @@ function StepAccount({
           ))}
         </Group>
       </div>
-      <p className="text-[12.5px] leading-relaxed text-frost-dim">연락처는 지금 받지 않습니다. 매칭이 성사되어 수락하실 때 상대에게 공개할 연락처를 적게 됩니다.</p>
+      <p className="text-[12.5px] leading-relaxed text-subtle">연락처는 지금 받지 않습니다. 매칭이 성사되어 수락하실 때 상대에게 공개할 연락처를 적게 됩니다.</p>
     </>
   )
 }
@@ -534,7 +533,7 @@ function StepStyle({
       <PartPicker label="액세서리" options={ACC} value={s.acc} base={s} part="acc" onChange={(v) => setStyle('acc', v as Acc)} />
 
       <div>
-        <p className="mb-2.5 text-sm font-semibold text-snow">말투</p>
+        <p className="mb-2.5 text-sm font-semibold text-foreground">말투</p>
         <div className="grid gap-2.5 sm:grid-cols-2">
           {(Object.keys(TONE) as Tone[]).map((k) => {
             const active = draft.tone === k
@@ -546,17 +545,17 @@ function StepStyle({
                 aria-pressed={active}
                 className={cx(
                   'rounded-2xl border p-4 text-left transition-all',
-                  active ? 'border-gold/60 bg-gold/10 shadow-[0_10px_30px_-18px_rgba(244,193,82,.9)]' : 'border-white/10 bg-white/[0.03] hover:border-white/25',
+                  active ? 'border-primary/40 bg-brand-tint' : 'border-border bg-muted hover:border-border',
                 )}
               >
                 <span className="flex items-center justify-between">
-                  <span className="text-[15px] font-bold text-snow">{TONE[k].label}</span>
-                  <span className={cx('flex size-5 items-center justify-center rounded-full border', active ? 'border-gold bg-gold text-ink' : 'border-white/20')}>
+                  <span className="text-[15px] font-bold text-foreground">{TONE[k].label}</span>
+                  <span className={cx('flex size-5 items-center justify-center rounded-full border', active ? 'border-foreground bg-foreground text-white' : 'border-border')}>
                     {active && <Check className="size-3" />}
                   </span>
                 </span>
-                <span className="mt-1 block text-[13px] leading-relaxed text-frost">{TONE[k].desc}</span>
-                <span className="mt-2 block font-serif text-[13px] text-gold/90">{TONE[k].sample}</span>
+                <span className="mt-1 block text-[13px] leading-relaxed text-muted-foreground">{TONE[k].desc}</span>
+                <span className="mt-2 block text-[13px] text-brand-ink">{TONE[k].sample}</span>
               </button>
             )
           })}
@@ -575,7 +574,7 @@ function DoneBody({ me, ready, loadingText, rudolphName }: { me?: Me; ready: boo
         <div className="animate-float">
           <Rudolph style={me?.rudolph.style} size={150} talking />
         </div>
-        <p key={loadingText} className="mt-6 animate-rise text-sm text-frost">
+        <p key={loadingText} className="mt-6 animate-rise text-sm text-muted-foreground">
           {loadingText}
         </p>
         <div className="skeleton mt-6 h-2 w-56" />
@@ -583,53 +582,53 @@ function DoneBody({ me, ready, loadingText, rudolphName }: { me?: Me; ready: boo
     )
   }
   return (
-    <div className="paper relative animate-rise overflow-hidden rounded-[24px] p-5 sm:p-7">
+    <div className="paper relative animate-rise overflow-hidden rounded-2xl p-5 sm:p-7">
       <div className="absolute right-4 top-4 sm:right-6 sm:top-6">
         <div className="stamp animate-stamp flex size-[84px] flex-col items-center justify-center sm:size-24">
           <span className="text-[24px] leading-none sm:text-[26px]">채용</span>
-          <span className="mt-1 font-mono text-[9px] tracking-widest">HIRED</span>
+          <span className="mt-1 tabular-nums text-[9px]">HIRED</span>
         </div>
       </div>
-      <p className="label-mono text-nose">주인님 브리핑 · 대외비</p>
-      <h3 className="mt-2 max-w-[72%] font-serif text-[21px] font-bold leading-snug text-ink sm:text-[26px]">“{b.one_liner}”</h3>
-      <p className="mt-2 max-w-[72%] text-[13px] leading-relaxed text-ink-soft">
+      <p className="label-mono text-primary">주인님 브리핑 · 대외비</p>
+      <h3 className="mt-2 max-w-[72%] text-[21px] font-bold leading-snug text-foreground sm:text-[26px]">“{b.one_liner}”</h3>
+      <p className="mt-2 max-w-[72%] text-[13px] leading-relaxed text-muted-foreground">
         {rudolphName}가 미팅에 들고 나갈 주인님 소개입니다.
       </p>
 
       <div className="mt-6 grid gap-5 sm:grid-cols-2">
         <div>
-          <p className="mb-2.5 text-[13px] font-bold text-pine">영업 포인트</p>
+          <p className="mb-2.5 text-[13px] font-bold text-success">영업 포인트</p>
           <ul className="space-y-2">
             {b.selling_points.map((t, i) => (
-              <li key={i} className="flex gap-2.5 text-[14px] leading-relaxed text-ink">
-                <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-pine text-[11px] font-bold text-white">{i + 1}</span>
+              <li key={i} className="flex gap-2.5 text-[14px] leading-relaxed text-foreground">
+                <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-success text-[11px] font-bold text-white">{i + 1}</span>
                 {t}
               </li>
             ))}
           </ul>
           {b.selling_points.length === 0 && (
-            <p className="text-[13px] leading-relaxed text-ink-soft">아직 정리할 내용이 없습니다. 프로필을 채우거나 자료를 올리면 여기에 실립니다.</p>
+            <p className="text-[13px] leading-relaxed text-muted-foreground">아직 정리할 내용이 없습니다. 프로필을 채우거나 자료를 올리면 여기에 실립니다.</p>
           )}
         </div>
         <div>
-          <p className="mb-2.5 text-[13px] font-bold text-nose">미팅에서 챙길 점</p>
+          <p className="mb-2.5 text-[13px] font-bold text-primary">미팅에서 챙길 점</p>
           <ul className="space-y-2">
             {b.cautions.map((t, i) => (
-              <li key={i} className="flex gap-2.5 text-[14px] leading-relaxed text-ink">
-                <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-nose text-[11px] font-bold text-white">!</span>
+              <li key={i} className="flex gap-2.5 text-[14px] leading-relaxed text-foreground">
+                <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-primary text-[11px] font-bold text-white">!</span>
                 {t}
               </li>
             ))}
           </ul>
           {b.cautions.length === 0 && (
-            <p className="text-[13px] leading-relaxed text-ink-soft">따로 챙길 점이 없습니다. ‘이것만은 안 돼요’나 대화 스타일을 적으면 여기에 실립니다.</p>
+            <p className="text-[13px] leading-relaxed text-muted-foreground">따로 챙길 점이 없습니다. ‘이것만은 안 돼요’나 대화 스타일을 적으면 여기에 실립니다.</p>
           )}
         </div>
       </div>
 
-      <div className="mt-6 rounded-2xl border border-ink/10 bg-white/70 p-4">
-        <p className="label-mono text-ink-soft">첫 멘트 초안</p>
-        <p className="mt-2 font-serif text-[15px] leading-relaxed text-ink">{b.pitch}</p>
+      <div className="mt-6 rounded-2xl border border-border bg-muted p-4">
+        <p className="label-mono text-muted-foreground">첫 멘트 초안</p>
+        <p className="mt-2 text-[15px] leading-relaxed text-foreground">{b.pitch}</p>
       </div>
     </div>
   )
@@ -662,8 +661,8 @@ export function PhotoField({ me, onMe }: { me?: Me; onMe: (me: Me) => void }) {
   const has = !!me?.photo_url
   return (
     <div>
-      <p className="mb-2.5 text-sm font-semibold text-snow">
-        프로필 사진<span className="ml-1 text-nose-soft">*</span>
+      <p className="mb-2.5 text-sm font-semibold text-foreground">
+        프로필 사진<span className="ml-1 text-brand-ink">*</span>
       </p>
       <div
         onDragOver={(e) => {
@@ -678,7 +677,7 @@ export function PhotoField({ me, onMe }: { me?: Me; onMe: (me: Me) => void }) {
         }}
         className={cx(
           'flex items-center gap-4 rounded-2xl border p-3.5 transition-colors sm:gap-5 sm:p-4',
-          over ? 'border-gold bg-gold/10' : has ? 'border-white/10 bg-white/[0.03]' : 'border-dashed border-gold/50 bg-gold/[0.06]',
+          over ? 'border-foreground bg-brand-tint' : has ? 'border-border bg-muted' : 'border-dashed border-primary/40 bg-brand-tint',
         )}
       >
         <button
@@ -686,16 +685,16 @@ export function PhotoField({ me, onMe }: { me?: Me; onMe: (me: Me) => void }) {
           onClick={() => input.current?.click()}
           disabled={busy}
           aria-label={has ? '사진 바꾸기' : '사진 올리기'}
-          className="group relative flex h-[116px] w-[92px] shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-night-700 ring-1 ring-white/15"
+          className="group relative flex h-[116px] w-[92px] shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-cream ring-1 ring-border"
         >
           {has ? (
             <Portrait url={me?.photo_url} seed={me?.id ?? 'me'} name={me?.nickname} />
           ) : (
-            !busy && <Camera className="size-7 text-gold" />
+            !busy && <Camera className="size-7 text-brand-ink" />
           )}
           <span
             className={cx(
-              'absolute inset-0 flex items-center justify-center bg-night-950/60 text-[12px] font-semibold text-snow transition-opacity',
+              'absolute inset-0 flex items-center justify-center bg-muted text-[12px] font-semibold text-foreground transition-opacity',
               busy ? 'opacity-100' : 'opacity-0 group-hover:opacity-100',
             )}
           >
@@ -703,9 +702,9 @@ export function PhotoField({ me, onMe }: { me?: Me; onMe: (me: Me) => void }) {
           </span>
         </button>
         <div className="min-w-0 flex-1">
-          <p className="text-[14.5px] font-semibold text-snow">{has ? '사진이 등록되었습니다' : '얼굴이 보이는 사진 한 장을 올려 주세요'}</p>
-          <p className="mt-1 flex items-start gap-1.5 text-[12.5px] leading-relaxed text-frost">
-            <Lock className="mt-0.5 size-3.5 shrink-0 text-gold" />
+          <p className="text-[14.5px] font-semibold text-foreground">{has ? '사진이 등록되었습니다' : '얼굴이 보이는 사진 한 장을 올려 주세요'}</p>
+          <p className="mt-1 flex items-start gap-1.5 text-[12.5px] leading-relaxed text-muted-foreground">
+            <Lock className="mt-0.5 size-3.5 shrink-0 text-brand-ink" />
             마을에는 루돌프만 보입니다. 사진은 소개팅에서 두 분이 모두 수락한 뒤에, 모임에서는 참여한 사람끼리만 공개됩니다.
           </p>
           <div className="mt-3">
@@ -729,9 +728,9 @@ export function PhotoField({ me, onMe }: { me?: Me; onMe: (me: Me) => void }) {
 function Group({ label, children, required }: { label: string; children: ReactNode; required?: boolean }) {
   return (
     <div>
-      <p className="mb-2.5 text-sm font-semibold text-snow">
+      <p className="mb-2.5 text-sm font-semibold text-foreground">
         {label}
-        {required && <span className="ml-1 text-nose-soft">*</span>}
+        {required && <span className="ml-1 text-brand-ink">*</span>}
       </p>
       <div className="flex flex-wrap gap-2">{children}</div>
     </div>
@@ -741,20 +740,20 @@ function Group({ label, children, required }: { label: string; children: ReactNo
 /** 자기소개에 무엇을 쓰면 되는지 보여 주는 안내 (예시는 참고용, 입력 칸에 넣지 않음) */
 function IntroGuide() {
   return (
-    <div className="mt-2.5 rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3">
-      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12.5px] text-frost">
-        <Lightbulb className="size-3.5 shrink-0 text-gold" />
-        <span className="font-semibold text-snow">이런 걸 쓰면 좋아요</span>
+    <div className="mt-2.5 rounded-2xl border border-border bg-muted px-4 py-3">
+      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12.5px] text-muted-foreground">
+        <Lightbulb className="size-3.5 shrink-0 text-brand-ink" />
+        <span className="font-semibold text-foreground">이런 걸 쓰면 좋아요</span>
         {INTRO_PROMPTS.map((prompt) => (
-          <span key={prompt} className="rounded-full bg-white/[0.07] px-2 py-0.5 text-[12px] text-frost">
+          <span key={prompt} className="rounded-full bg-muted px-2 py-0.5 text-[12px] text-muted-foreground">
             {prompt}
           </span>
         ))}
       </p>
       <ul className="mt-2 space-y-1.5">
         {INTRO_EXAMPLES.map((example) => (
-          <li key={example} className="flex gap-2 text-[12.5px] leading-relaxed text-frost-dim">
-            <span className="shrink-0 font-semibold text-gold/80">예시</span>
+          <li key={example} className="flex gap-2 text-[12.5px] leading-relaxed text-subtle">
+            <span className="shrink-0 font-semibold text-brand-ink">예시</span>
             <span>“{example}”</span>
           </li>
         ))}
@@ -773,7 +772,7 @@ function Swatch({ color, label, active, onClick, glow }: { color: string; label:
       title={label}
       className={cx(
         'relative flex size-11 items-center justify-center rounded-full border-2 transition-transform active:scale-95',
-        active ? 'scale-105 border-gold' : 'border-transparent hover:border-white/30',
+        active ? 'scale-105 border-foreground' : 'border-transparent hover:border-border',
       )}
     >
       <span
@@ -796,7 +795,7 @@ function PartPicker<T extends string>({
 }) {
   return (
     <div>
-      <p className="mb-2.5 text-sm font-semibold text-snow">{label}</p>
+      <p className="mb-2.5 text-sm font-semibold text-foreground">{label}</p>
       <div className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
         {(Object.keys(options) as T[]).map((k) => {
           const active = value === k
@@ -808,11 +807,11 @@ function PartPicker<T extends string>({
               aria-pressed={active}
               className={cx(
                 'flex w-[84px] shrink-0 flex-col items-center gap-1 rounded-2xl border px-1 pb-2 pt-1.5 transition-all',
-                active ? 'border-gold/60 bg-gold/10' : 'border-white/10 bg-white/[0.03] hover:border-white/25',
+                active ? 'border-primary/40 bg-brand-tint' : 'border-border bg-muted hover:border-border',
               )}
             >
               <Rudolph style={{ ...base, [part]: k }} size={62} glow={false} />
-              <span className={cx('text-[11.5px] font-semibold', active ? 'text-gold' : 'text-frost')}>{options[k]}</span>
+              <span className={cx('text-[11.5px] font-semibold', active ? 'text-brand-ink' : 'text-muted-foreground')}>{options[k]}</span>
             </button>
           )
         })}
@@ -851,20 +850,20 @@ function Documents({ me, onMe }: { me?: Me; onMe: (me: Me) => void }) {
 
   return (
     <div>
-      <p className="mb-1 flex items-baseline justify-between text-sm font-semibold text-snow">
-        참고 자료 <span className="text-xs font-normal text-frost-dim">선택 · PDF, TXT, MD · 최대 4MB</span>
+      <p className="mb-1 flex items-baseline justify-between text-sm font-semibold text-foreground">
+        참고 자료 <span className="text-xs font-normal text-subtle">선택 · PDF, TXT, MD · 최대 4MB</span>
       </p>
-      <p className="mb-2.5 text-[12.5px] leading-relaxed text-frost-dim">
+      <p className="mb-2.5 text-[12.5px] leading-relaxed text-subtle">
         나를 더 잘 보여 주는 글이 있으면 올려 주세요. 루돌프만 읽고, 파일이 상대에게 전달되지는 않습니다.
       </p>
       <ul className="mb-2.5 grid gap-2 sm:grid-cols-3" aria-label="올리면 좋은 자료 예시">
         {DOCUMENT_EXAMPLES.map((example) => (
-          <li key={example.title} className="flex items-start gap-2.5 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2.5">
-            <FileText className="mt-0.5 size-4 shrink-0 text-gold" />
+          <li key={example.title} className="flex items-start gap-2.5 rounded-xl border border-border bg-muted px-3 py-2.5">
+            <FileText className="mt-0.5 size-4 shrink-0 text-brand-ink" />
             <span className="min-w-0">
-              <span className="block text-[13px] font-semibold text-snow">{example.title}</span>
-              <span className="block text-[12px] leading-snug text-frost-dim">{example.desc}</span>
-              <span className="mt-1 inline-block rounded bg-white/[0.08] px-1.5 py-px font-mono text-[10px] text-frost">{example.ext}</span>
+              <span className="block text-[13px] font-semibold text-foreground">{example.title}</span>
+              <span className="block text-[12px] leading-snug text-subtle">{example.desc}</span>
+              <span className="mt-1 inline-block rounded bg-muted px-1.5 py-px tabular-nums text-[10px] text-muted-foreground">{example.ext}</span>
             </span>
           </li>
         ))}
@@ -885,15 +884,15 @@ function Documents({ me, onMe }: { me?: Me; onMe: (me: Me) => void }) {
         disabled={busy}
         className={cx(
           'flex w-full items-center gap-4 rounded-2xl border border-dashed px-4 py-4 text-left transition-colors',
-          over ? 'border-gold bg-gold/10' : 'border-white/20 bg-white/[0.03] hover:border-white/40',
+          over ? 'border-foreground bg-brand-tint' : 'border-border bg-muted hover:border-border',
         )}
       >
-        <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-white/[0.07] text-gold">
+        <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-muted text-brand-ink">
           <FileUp className={cx('size-5', busy && 'animate-bounce')} />
         </span>
         <span>
-          <span className="block text-sm font-semibold text-snow">{busy ? '루돌프가 읽는 중…' : '파일을 끌어다 놓거나 눌러서 올리기'}</span>
-          <span className="mt-0.5 block text-[12.5px] text-frost-dim">예: 이력서.pdf, 블로그_글.txt — 루돌프가 읽어 두고 소개팅 중 필요한 대목을 꺼내 씁니다.</span>
+          <span className="block text-sm font-semibold text-foreground">{busy ? '루돌프가 읽는 중…' : '파일을 끌어다 놓거나 눌러서 올리기'}</span>
+          <span className="mt-0.5 block text-[12.5px] text-subtle">예: 이력서.pdf, 블로그_글.txt — 루돌프가 읽어 두고 소개팅 중 필요한 대목을 꺼내 씁니다.</span>
         </span>
       </button>
       <input ref={input} type="file" accept=".pdf,.txt,.md,application/pdf,text/plain,text/markdown" hidden onChange={(e) => upload(e.target.files?.[0])} />
@@ -901,14 +900,14 @@ function Documents({ me, onMe }: { me?: Me; onMe: (me: Me) => void }) {
       {!!me?.documents.length && (
         <ul className="mt-3 space-y-2">
           {me.documents.map((d) => (
-            <li key={d.id} className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.04] px-3.5 py-2.5">
+            <li key={d.id} className="flex items-center justify-between gap-3 rounded-xl border border-border bg-muted px-3.5 py-2.5">
               <span className="min-w-0">
-                <span className="block truncate text-[13.5px] font-semibold text-snow">{d.filename}</span>
-                <span className="text-[12px] text-frost-dim">
+                <span className="block truncate text-[13.5px] font-semibold text-foreground">{d.filename}</span>
+                <span className="text-[12px] text-subtle">
                   기억 조각 {d.chunks}개 · {d.chars.toLocaleString()}자
                 </span>
               </span>
-              <button type="button" onClick={() => remove(d.id)} aria-label={`${d.filename} 삭제`} className="rounded-lg p-2 text-frost-dim hover:bg-white/10 hover:text-nose-soft">
+              <button type="button" onClick={() => remove(d.id)} aria-label={`${d.filename} 삭제`} className="rounded-lg p-2 text-subtle hover:bg-muted hover:text-brand-ink">
                 <Trash2 className="size-4" />
               </button>
             </li>

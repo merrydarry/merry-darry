@@ -33,8 +33,8 @@ function Offline({ message, onRetry }: { message: string; onRetry: () => void })
   return (
     <div className="flex min-h-dvh flex-col items-center justify-center gap-4 px-6 text-center">
       <Rudolph size={120} style={{ acc: 'earmuffs', scarf: 'red' }} />
-      <p className="text-lg font-bold text-snow">루돌프가 눈길에 발이 묶였습니다</p>
-      <p className="max-w-xs text-sm leading-relaxed text-frost">{message}</p>
+      <p className="text-lg font-bold text-foreground">루돌프가 눈길에 발이 묶였습니다</p>
+      <p className="max-w-xs text-sm leading-relaxed text-muted-foreground">{message}</p>
       <Button variant="ghost" onClick={onRetry}>
         다시 시도
       </Button>
