@@ -13,8 +13,8 @@ from harness import Checker, SessionLocal, TestClient, app
 from sqlalchemy import select
 
 from backend.app.models import Rudolph, User
-from backend.app.services import agent
-from backend.app.services.cards import owner_card
+from backend.app.services import agent, llm, mock
+from backend.app.services.cards import Owner, owner_card
 
 t = Checker("ground")
 
@@ -63,7 +63,7 @@ with TestClient(app) as c:
     )
     b = c.post("/api/me/briefing", headers=h).json()["rudolph"]["briefing"]
     t.check("다시 받으면 stale=False, 새 내용 반영", b["stale"] is False and "보드게임" in dump(b))
-    t.check("주의사항은 직접 적은 딜브레이커만", len(b["cautions"]) == 1 and "흡연" in b["cautions"][0], b["cautions"])
+    t.check("챙길 점은 직접 적은 조건만", len(b["cautions"]) == 1 and "흡연" in b["cautions"][0], b["cautions"])
 
     t.section("3) 예전 형식 브리핑(지어낸 내용 포함)이 남아 있는 계정")
     with SessionLocal() as db:
@@ -133,5 +133,57 @@ with TestClient(app) as c:
     t.check("프로필 응답에 budget 없음", "budget" not in me["profile"], list(me["profile"]))
     with SessionLocal() as db:
         t.check("저장된 프로필에도 budget 없음", "budget" not in (db.get(User, uid).profile or {}))
+
+    t.section("7) 올린 자료가 브리핑에 실리고, 안내 문구·내부 용어가 문장에 새지 않음")
+    owner = Owner(
+        user_id="u", nickname="근거", gender="male", rudolph_name="근거 비서", tone="formal",
+        profile={"job": "개발자", "hobbies": ["러닝"], "dealbreakers": "흡연", "talk_style": "티키타카 선호"},
+    )
+    # PDF에서 뽑은 글처럼 글머리표·구분선이 섞인 자료
+    chunks = [{"label": "portfolio.pdf", "content": "• 사내 검색 서비스 | 응답 속도 40% 단축\n• 사내 스터디 2년 운영"}]
+    sent: dict[str, str] = {}
+
+    def fake_json(system, messages, schema, **kwargs):
+        sent["system"] = system if isinstance(system, str) else "\n".join(system)
+        sent["user"] = messages[-1]["content"]
+        return {
+            "one_liner": "검색 서비스를 만드는 개발자",
+            "selling_points": [
+                {"text": "사내 검색 서비스의 응답 속도를 40% 줄이셨습니다", "evidence": "사내 검색 서비스 응답 속도 40% 단축"},
+                {"text": "사내 스터디를 2년 운영하셨습니다", "evidence": "사내 스터디 … 2년 운영"},
+                {"text": "해커톤에서 대상을 받으셨습니다", "evidence": "해커톤 대상 수상"},
+                {"text": "사내 스터디를 5년 운영하셨습니다", "evidence": "사내 스터디"},
+            ],
+            "cautions": [{"text": "흡연하시는 분은 정중히 사양하겠습니다", "evidence": "흡연"}],
+            "pitch": "저희 주인님은 검색 서비스를 만드는 개발자이십니다.",
+        }
+
+    real_enabled, real_json = llm.enabled, llm.complete_json
+    llm.enabled, llm.complete_json = (lambda: True), fake_json
+    try:
+        b, engine = agent.write_briefing(owner, chunks)
+    finally:
+        llm.enabled, llm.complete_json = real_enabled, real_json
+    t.check("올린 자료 발췌가 요청에 포함", engine == "claude" and "응답 속도 40% 단축" in sent["user"] and "portfolio.pdf" in sent["user"])
+    t.check("자료를 먼저 쓰라는 지시 포함", "자료에만 있는" in sent["system"] and "절반 이상을 자료에서" in sent["system"])
+    t.check(
+        "자료에서 나온 항목 유지 (글머리표·말줄임표가 달라도 근거 인정)",
+        b["selling_points"] == ["사내 검색 서비스의 응답 속도를 40% 줄이셨습니다", "사내 스터디를 2년 운영하셨습니다"],
+        b["selling_points"],
+    )
+    split = [{"label": "p.pdf", "content": "주말마다 한강에서 러닝 크루와 십 킬로미터를"}, {"label": "p.pdf", "content": "크루와 십 킬로미터를 달리고 사진을 현상합니다"}]
+    t.check(
+        "조각 경계에 걸친 근거도 인정 (겹친 부분은 한 번만)",
+        agent._evidence_grounded("러닝 크루와 십 킬로미터를 달리고 사진을 현상", agent._source_corpus(owner, split))
+        and not agent._evidence_grounded("러닝 크루와 백 킬로미터를 달리고", agent._source_corpus(owner, split)),
+    )
+    t.check("자료에 없는 항목과 숫자가 다른 항목은 폐기", not any(w in dump(b) for w in ("해커톤", "5년")), b["selling_points"])
+    prompts = sent["system"] + sent["user"] + agent.SECRETARY_RULES + agent.JUDGE_TASK + agent.secretary_owner_block(owner)
+    t.check("지시문 어디에도 '딜브레이커' 용어 없음", "딜브레이커" not in prompts)
+    t.check("프로필 칸 이름은 화면과 같은 말", "이것만은 안 되는 점: 흡연" in sent["user"])
+    t.check("출처를 말하지 말라는 지시 포함 (브리핑·미팅)", "무엇을 입력했는지는 말하지 않습니다" in sent["system"] and "무엇을 입력했는지는 말하지 않습니다" in agent.SECRETARY_RULES)
+    scripted = dump(mock.briefing(owner)) + mock._caution(owner)
+    t.check("대본 브리핑에 출처·내부 용어 문구 없음", not any(w in scripted for w in ("적어 주셨", "직접 적", "딜브레이커")), scripted)
+    t.check("대본 브리핑의 챙길 점은 풀어 쓴 문장", mock.briefing(owner)["cautions"] == ["'흡연'에 해당하는 분은 정중히 사양합니다"], mock.briefing(owner)["cautions"])
 
 t.finish()
