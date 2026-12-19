@@ -546,9 +546,11 @@ function EventChatRoom({ eventId }: { eventId: string }) {
   const messages = chat.data?.messages ?? []
   const readOnly = chat.data?.read_only ?? false
 
+  // 최근 200건만 내려오므로 개수 대신 마지막 메시지 기준
+  const lastId = messages[messages.length - 1]?.id
   useEffect(() => {
     scroller.current?.scrollTo({ top: scroller.current.scrollHeight })
-  }, [messages.length])
+  }, [lastId])
 
   const send = async (ev: FormEvent) => {
     ev.preventDefault()
