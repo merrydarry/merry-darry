@@ -30,8 +30,8 @@ async def lifespan(_: FastAPI):
         ensure_db()
     except Exception as exc:  # noqa: BLE001
         log.warning("database not ready at startup: %s", exc)
-    log.info("llm=%s model=%s embeddings=%s smtp=%s", settings.llm_mode, settings.claude_model,
-             embeddings.provider(), settings.smtp_configured)
+    log.info("llm=%s model=%s embeddings=%s smtp=%s google_login=%s", settings.llm_mode, settings.claude_model,
+             embeddings.provider(), settings.smtp_configured, bool(settings.google_client_id))
     yield
 
 
@@ -82,6 +82,7 @@ def health(db: Session = Depends(get_db)):
         "model": settings.claude_model,
         "embeddings": embeddings.provider(),
         "smtp": settings.smtp_configured,
+        "google_login": bool(settings.google_client_id),
         "residents": residents,
     }
 

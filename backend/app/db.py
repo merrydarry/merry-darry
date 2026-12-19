@@ -29,8 +29,17 @@ _initialised = False
 # - create_all은 기존 테이블에 컬럼을 추가하지 않음
 # - 테이블 생성 뒤에 늘어난 컬럼은 여기에 기재
 _ADDED_COLUMNS: dict[tuple[str, str], str] = {
+    ("users", "google_sub"): "VARCHAR(255)",
     ("matches", "a_decided_at"): "TIMESTAMPTZ",
     ("matches", "b_decided_at"): "TIMESTAMPTZ",
+    ("matches", "ended_by"): "VARCHAR(36)",
+    ("matches", "ended_at"): "TIMESTAMPTZ",
+    ("meetings", "a_card_id"): "VARCHAR(36)",
+    ("meetings", "b_card_id"): "VARCHAR(36)",
+    ("meetings", "a_card_title"): "VARCHAR(60)",
+    ("meetings", "b_card_title"): "VARCHAR(60)",
+    ("event_participants", "card_id"): "VARCHAR(36)",
+    ("memory_chunks", "card_id"): "VARCHAR(36) REFERENCES intro_cards(id) ON DELETE CASCADE",
 }
 
 
@@ -66,6 +75,8 @@ def ensure_db() -> None:
             conn.execute(text("CREATE EXTENSION IF NOT EXISTS vector"))
             Base.metadata.create_all(conn)
             _add_missing_columns(conn)
+            # 뒤늦게 추가한 컬럼의 유니크 인덱스 (새 DB는 create_all이 같은 이름으로 생성)
+            conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS ix_users_google_sub ON users (google_sub)"))
             conn.execute(
                 text(
                     "CREATE INDEX IF NOT EXISTS ix_memory_chunks_embedding_hnsw "
@@ -73,13 +84,15 @@ def ensure_db() -> None:
                 )
             )
         # 순환 import 방지를 위해 여기서 import
-        from .services import demo, memory
+        from .services import demo, intro_cards, memory
 
         with SessionLocal() as db:
             memory.sync_embedder(db)
+            memory.drop_retired_profile_facts(db)
             if settings.seed_demo:
                 demo.seed_demo_residents(db)
                 demo.seed_demo_events(db)
+            intro_cards.backfill_default_cards(db)
         _initialised = True
         log.info("database ready")
 

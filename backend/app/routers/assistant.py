@@ -106,6 +106,7 @@ def resolve_proposal(
         # - 실패 시 제안 상태도 함께 롤백
         try:
             account.apply_patch(db, user, rudolph, assistant.to_patch(changes))
+            assistant.apply_card_changes(db, user, rudolph, changes)  # 자기소개서 만들기·고치기
         except HTTPException:
             db.rollback()
             raise

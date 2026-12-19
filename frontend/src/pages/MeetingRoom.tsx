@@ -314,6 +314,11 @@ function Room({ id }: { id: string }) {
               <h1 className="mt-1 truncate text-lg font-bold text-snow sm:text-xl">
                 {meeting.a.rudolph_name} <span className="font-normal text-frost-dim">×</span> {meeting.b.rudolph_name}
               </h1>
+              {meeting.my_card && (
+                <p className="mt-1 truncate text-[12.5px] text-frost">
+                  들려 보낸 자기소개서 · <b className="font-semibold text-snow">{meeting.my_card.title}</b>
+                </p>
+              )}
             </div>
             <Pill tone={statusPill.tone} dot={live}>
               {statusPill.text}
@@ -455,7 +460,7 @@ function Room({ id }: { id: string }) {
                 <p className="text-[14px] leading-relaxed text-ink">
                   <b>주인님, 결재 부탁드립니다.</b> 대화록 전문은 메일로도 보냈습니다.
                   <br />
-                  양쪽이 모두 수락하면 연락처가 공개됩니다.
+                  두 분이 모두 수락하면 사진과 연락처가 공개됩니다.
                 </p>
                 <Link to={`/matches/${meeting.match_id}`}>
                   <Button size="lg">

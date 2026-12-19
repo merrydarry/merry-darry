@@ -16,10 +16,11 @@ from sqlalchemy import func, select
 from sqlalchemy import text as sql_text
 from sqlalchemy.orm import Session
 
-from ..models import Event, EventParticipant, Notification, Rudolph, User
+from ..models import Event, EventParticipant, IntroCard, Notification, Rudolph, User
 from ..profile import normalise_profile
-from ..serializers import busy_user_ids, iso, load_pairs, public_rudolph
-from . import embeddings, llm, notify
+from ..serializers import busy_user_ids, iso, load_pairs, photo_urls, public_rudolph
+from . import embeddings, intro_cards, llm, notify
+from .mock import josa
 from .agent import TONES as TONE_GUIDE
 from .cards import Owner, owner_card
 
@@ -117,6 +118,26 @@ def event_dict(event: Event) -> dict[str, Any]:
     }
 
 
+def _card_interests(db: Session, user_ids: list[str]) -> dict[str, tuple[list[str], list[str]]]:
+    """user_id → (취미, 가치관): 기본 소개서가 아닌 소개서들에 적어 둔 것 (러닝용 소개서가 있으면 러닝 모임도 제안)"""
+    if not user_ids:
+        return {}
+    out: dict[str, tuple[list[str], list[str]]] = {}
+    for card in db.execute(
+        select(IntroCard).where(IntroCard.user_id.in_(user_ids), IntroCard.is_default.is_(False))
+    ).scalars():
+        hobbies, values = out.setdefault(card.user_id, ([], []))
+        hobbies.extend(str(x) for x in (card.hobbies or []))
+        values.extend(str(x) for x in (card.values or []))
+    return out
+
+
+def _interests(profile: dict[str, Any], extra: Optional[tuple[list[str], list[str]]]) -> dict[str, Any]:
+    if not extra:
+        return profile
+    return {"hobbies": [*profile["hobbies"], *extra[0]], "values": [*profile["values"], *extra[1]]}
+
+
 def rank_users(db: Session, event: Event, exclude: set[str]) -> list[tuple[User, Rudolph, int, list[str]]]:
     """모임 하나에 대해 온보딩을 마친 주민 전원의 점수 산정 (높은 순)"""
     if event.embedding is None:
@@ -128,11 +149,12 @@ def rank_users(db: Session, event: Event, exclude: set[str]) -> list[tuple[User,
         .where(User.onboarded.is_(True), Rudolph.self_vec.is_not(None))
     ).all()
     info = event_dict(event)
+    extra = _card_interests(db, [user.id for user, _rudolph, _cos in rows if user.id not in exclude])
     ranked = []
     for user, rudolph, cos in rows:
         if user.id in exclude:
             continue
-        hits = interest_hits(normalise_profile(user.profile), info)
+        hits = interest_hits(_interests(normalise_profile(user.profile), extra.get(user.id)), info)
         ranked.append((user, rudolph, score_of(float(cos or 0), len(hits)), hits))
     ranked.sort(key=lambda row: (-row[2], row[0].created_at, row[0].id))
     return ranked
@@ -146,7 +168,7 @@ def rank_events(db: Session, me: User, my_rudolph: Rudolph, events: list[Event])
     cosines = dict(
         db.execute(select(Event.id, cosine).where(Event.id.in_([e.id for e in events]), Event.embedding.is_not(None))).all()
     )
-    profile = normalise_profile(me.profile)
+    profile = _interests(normalise_profile(me.profile), _card_interests(db, [me.id]).get(me.id))
     ranked = []
     for event in events:
         hits = interest_hits(profile, event_dict(event))
@@ -182,19 +204,32 @@ def _clean_reason(text: str) -> str:
     return text[:200]
 
 
-def _reason_system(owner: Owner) -> str:
+# 모임 제안(event_reason · event_pick)이 함께 쓰는 공통 규칙
+SCOUT_RULES = (
+    "당신은 솔로인 주인님을 모시는 AI 루돌프 비서입니다. 당신의 이름과 말투, 주인님의 호칭과 프로필은 이 안내 뒤의 '비서와 주인님'에 있습니다. "
+    "서비스 '메리대리'의 커뮤니티에 열린 모임을 훑어보다가, 주인님의 평소 관심사와 맞는 모임을 발견해 알림으로 제안하려 합니다.\n\n"
+    "알림에 들어갈 '제안 이유'를 씁니다. 주인님의 실제 프로필 가운데 이 모임과 닿는 지점을 짚어, 왜 눈여겨봤는지 "
+    "1~2문장(80자 안팎)의 한국어 평문으로 말합니다. 프로필에 없는 취향은 지어내지 않고, 마크다운·이모지는 쓰지 않습니다.\n\n"
+    "말투는 '비서와 주인님'에 적힌 것을 따릅니다. 극존칭의 사무적인 비서 말투와 무표정한 유머가 기본입니다."
+)
+
+
+def _scout_owner_block(owner: Owner) -> str:
     tone = TONE_GUIDE.get(owner.tone, TONE_GUIDE["formal"])
     p = owner.profile
     return (
-        f"당신은 '{owner.rudolph_name}', 솔로인 주인님({owner.nickname})을 모시는 AI 루돌프 비서입니다. "
-        "서비스 '메리대리'의 커뮤니티에 새로 열린 모임을 훑어보다가, 주인님의 평소 관심사와 맞는 모임을 발견해 알림으로 제안하려 합니다.\n\n"
-        f"말투: {tone} 극존칭의 사무적인 비서 말투와 무표정한 유머가 기본입니다.\n\n"
-        f"주인님 프로필\n- 취미: {', '.join(p.get('hobbies') or []) or '미입력'}\n- 가치관: {', '.join(p.get('values') or []) or '미입력'}\n"
+        "## 비서와 주인님\n"
+        f"- 당신의 이름: {owner.rudolph_name}\n- 주인님 호칭: {owner.nickname}\n- 말투: {tone}\n\n"
+        "## 주인님 프로필\n"
+        f"- 취미: {', '.join(p.get('hobbies') or []) or '미입력'}\n- 가치관: {', '.join(p.get('values') or []) or '미입력'}\n"
         f"- 자기소개: {p.get('intro') or '미입력'}\n- 크리스마스에 하고 싶은 것: {p.get('christmas_wish') or '미입력'}\n"
-        f"- 지역: {p.get('region') or '미입력'}\n\n"
-        "알림에 들어갈 '제안 이유'를 씁니다. 주인님의 실제 프로필 가운데 이 모임과 닿는 지점을 짚어, 왜 눈여겨봤는지 "
-        "1~2문장(80자 안팎)의 한국어 평문으로 말합니다. 프로필에 없는 취향은 지어내지 않고, 마크다운·이모지는 쓰지 않습니다."
+        f"- 지역: {p.get('region') or '미입력'}"
     )
+
+
+def _reason_system(owner: Owner) -> list[str]:
+    """system 조각: 공통 규칙 → 주인별 정보 (모임 내용은 user 메시지에만 배치)"""
+    return [SCOUT_RULES, _scout_owner_block(owner)]
 
 
 def _event_block(event: dict[str, Any]) -> str:
@@ -213,7 +248,7 @@ def write_reason(owner: Owner, event: dict[str, Any], hits: list[str]) -> tuple[
             "이 모임을 주인님께 제안하는 이유를 써 주세요. 이유 문장만 출력합니다."
         )
         try:
-            text = _clean_reason(llm.complete_text(_reason_system(owner), [{"role": "user", "content": prompt}], effort="low", max_tokens=1000))
+            text = _clean_reason(llm.complete_text(_reason_system(owner), [{"role": "user", "content": prompt}], route="event_reason", effort="low", max_tokens=1000))
             if text:
                 return text, "claude"
         except llm.LLMError as exc:
@@ -270,7 +305,7 @@ def pick_events(
             "억지로 채우지 않습니다. 각 모임마다 no(후보 번호)와 reason(왜 눈여겨봤는지, 주인님께 드리는 말투로)을 씁니다."
         )
         try:
-            data = llm.complete_json(_reason_system(owner), [{"role": "user", "content": prompt}], PICKS_SCHEMA, effort="low", max_tokens=4000)
+            data = llm.complete_json(_reason_system(owner), [{"role": "user", "content": prompt}], PICKS_SCHEMA, route="event_pick", effort="low", max_tokens=4000)
             picks: list[tuple[dict[str, Any], int, str]] = []
             seen: set[int] = set()
             for item in data.get("picks") or []:
@@ -371,17 +406,70 @@ def status_of(event: Event, joined_count: int) -> str:
     return "full" if joined_count >= event.capacity else "open"
 
 
+# ── 모임에 들고 갈 자기소개서 추천 ──────────────────────────────────────────
+
+_TITLE_TAILS = ("모임용", "소개서", "용")
+
+
+def _title_keyword(title: str) -> str:
+    """소개서 이름에서 목적을 가리키는 말 ('러닝 모임용' → '러닝')"""
+    word = re.sub(r"\s+", " ", title or "").strip()
+    for tail in _TITLE_TAILS:
+        if word.endswith(tail):
+            word = word[: -len(tail)].strip()
+    return word
+
+
+def card_label(title: str) -> str:
+    return title if title.endswith("소개서") else f"{title} 소개서"
+
+
+def pick_card(cards: list[IntroCard], rudolph: Optional[Rudolph], event: Event) -> Optional[dict[str, Any]]:
+    """이 모임에 어울리는 소개서를 루돌프가 먼저 추천 → {card_id, title, reason}
+
+    - 소개서 이름이 모임과 닿으면 가장 강한 신호
+    - 그다음은 소개서에 적은 취미·가치관의 겹침, 마지막이 임베딩 유사도
+    - 동점이면 앞에 있는 소개서(기본 소개서) 우선
+    """
+    if not cards:
+        return None
+    if len(cards) == 1:
+        return {"card_id": cards[0].id, "title": cards[0].title, "reason": ""}
+    info = event_dict(event)
+    text = _squash(f"{info['title']} {' '.join(info['tags'])} {info['category']} {info['description']}")
+    best: Optional[tuple[int, IntroCard, list[str], bool]] = None
+    for card in cards:
+        hits = interest_hits({"hobbies": card.hobbies or [], "values": card.values or []}, info)
+        keyword = _squash(_title_keyword(card.title))
+        named = len(keyword) >= 2 and keyword in text
+        self_vec = intro_cards.vectors(card, rudolph)[0] if rudolph is not None else card.self_vec
+        score = score_of(intro_cards.cosine(self_vec, event.embedding), len(hits)) + (30 if named else 0)
+        if best is None or score > best[0]:
+            best = (score, card, hits, named)
+    _score, card, hits, named = best
+    label = card_label(card.title)
+    if named or hits:
+        reason = f"‘{event.title}’에는 {label}가 어울리겠습니다."
+        if hits:
+            reason += f" 거기 적어 두신 ‘{hits[0]}’ 항목이 이 모임과 닿아 있습니다."
+    else:
+        reason = f"이 모임에 꼭 맞는 소개서는 보이지 않아, 우선 {josa(label, '을/를')} 권해 드립니다."
+    return {"card_id": card.id, "title": card.title, "reason": reason}
+
+
 def events_out(db: Session, events: list[Event], me: User) -> list[dict[str, Any]]:
     if not events:
         return []
     ids = [e.id for e in events]
     members: dict[str, list[str]] = {e.id: [] for e in events}
-    for event_id, user_id in db.execute(
-        select(EventParticipant.event_id, EventParticipant.user_id)
+    chosen: dict[tuple[str, str], Optional[str]] = {}  # (모임, 참가자) → 들고 온 소개서
+    for event_id, user_id, card_id in db.execute(
+        select(EventParticipant.event_id, EventParticipant.user_id, EventParticipant.card_id)
         .where(EventParticipant.event_id.in_(ids))
         .order_by(EventParticipant.created_at, EventParticipant.user_id)
     ).all():
         members[event_id].append(user_id)
+        chosen[(event_id, user_id)] = card_id
 
     shown: dict[str, list[str]] = {}
     for event in events:
@@ -393,6 +481,18 @@ def events_out(db: Session, events: list[Event], me: User) -> list[dict[str, Any
     pairs = load_pairs(db, user_ids)
     busy = busy_user_ids(db, user_ids)
 
+    # 참가자마다 이 모임에 들고 온 소개서 (고르지 않았거나 지워졌으면 기본 소개서)
+    picked = intro_cards.by_ids(db, chosen.values())
+    defaults = intro_cards.default_cards(db, user_ids | {me.id})
+    card_photos = intro_cards.photo_urls(db, [*picked.values(), *defaults.values()])
+    base_photos = photo_urls(db, user_ids)
+    my_cards = intro_cards.list_cards(db, me.id)
+    my_rudolph = db.get(Rudolph, me.id) if len(my_cards) > 1 else None
+
+    def card_of(event_id: str, uid: str) -> Optional[IntroCard]:
+        card = picked.get(chosen.get((event_id, uid)) or "")
+        return card if card is not None and card.user_id == uid else defaults.get(uid)
+
     suggested: dict[str, dict[str, Any]] = {}
     for data in db.execute(
         select(Notification.data)
@@ -402,18 +502,36 @@ def events_out(db: Session, events: list[Event], me: User) -> list[dict[str, Any
         if isinstance(data, dict) and data.get("event_id") in members:
             suggested[data["event_id"]] = {"reason": str(data.get("reason", "")), "score": int(data.get("score") or 0)}
 
-    def person(uid: str) -> Optional[dict[str, Any]]:
+    def person(event: Event, uid: str, reveal: bool) -> Optional[dict[str, Any]]:
+        """reveal: 보는 사람이 이 모임의 참가자인지 여부
+
+        - 참가자끼리만 서로의 소개(고른 소개서의 사진·소개 문구·강조할 점) 공개
+        - 참가 전에는 루돌프 얼굴과 기본 정보만 공개
+        """
         if uid not in pairs:
             return None
         user, rudolph = pairs[uid]
-        return public_rudolph(user, rudolph, me.id, uid in busy)
+        card = card_of(event.id, uid)
+        entry = public_rudolph(user, rudolph, me.id, uid in busy, card=card)
+        entry["card"] = None
+        if reveal:
+            entry["card"] = {
+                "intro": (card.intro or "") if card is not None else "",
+                "hobbies": [str(x) for x in (card.hobbies or [])] if card is not None else [],
+                "values": [str(x) for x in (card.values or [])] if card is not None else [],
+                "photo_url": (card_photos.get(card.id) if card is not None else None) or base_photos.get(uid),
+            }
+        return entry
 
     out = []
     for event in events:
         joined = members[event.id]
-        host = person(event.host_id)
+        i_joined = me.id in joined
+        host = person(event, event.host_id, i_joined)
         if host is None:
             continue
+        mine = card_of(event.id, me.id) if i_joined else None
+        open_now = event.status != "cancelled" and event.date >= today()
         out.append(
             {
                 "id": event.id,
@@ -427,9 +545,13 @@ def events_out(db: Session, events: list[Event], me: User) -> list[dict[str, Any
                 "capacity": event.capacity,
                 "joined_count": len(joined),
                 "host": host,
-                "participants": [p for p in (person(uid) for uid in shown[event.id]) if p],
+                "participants": [p for p in (person(event, uid, i_joined) for uid in shown[event.id]) if p],
                 "is_host": event.host_id == me.id,
-                "joined": me.id in joined,
+                "joined": i_joined,
+                # 내가 이 모임에 들고 온 소개서
+                "my_card": intro_cards.card_brief(mine),
+                # 루돌프의 추천 (열려 있는 모임에만, 참가한 뒤에는 소개서를 바꿀 때 참고)
+                "card_pick": pick_card(my_cards, my_rudolph, event) if open_now else None,
                 "status": status_of(event, len(joined)),
                 "suggestion": suggested.get(event.id),
                 "created_at": iso(event.created_at),

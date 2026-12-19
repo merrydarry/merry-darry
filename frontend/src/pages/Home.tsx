@@ -6,6 +6,7 @@ import { api, ApiError } from '../lib/api'
 import type { Candidate, CommunityEvent, Match, Meeting, PublicRudolph } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { TONE } from '../lib/options'
+import { cardLabel, CardPicker } from '../components/IntroCards'
 import Portrait from '../components/Portrait'
 import Rudolph from '../components/Rudolph'
 import Village from '../components/Village'
@@ -31,7 +32,8 @@ export function meetingStatusLabel(m: Meeting): { text: string; tone: 'nose' | '
 }
 
 export function matchStatusLabel(m: Match): { text: string; tone: 'nose' | 'gold' | 'pine' | 'frost' } {
-  if (m.status === 'connected') return { text: '연락처 교환 완료', tone: 'pine' }
+  if (m.status === 'connected') return { text: '사진 · 연락처 공개', tone: 'pine' }
+  if (m.status === 'ended') return { text: m.ended_by_me ? '대화방 나옴' : '대화방 종료', tone: 'frost' }
   if (m.status === 'declined') return { text: '정중히 종료', tone: 'frost' }
   if (m.my_decision === 'pending') return { text: '결재 대기', tone: 'nose' }
   return { text: '상대 결재 대기', tone: 'gold' }
@@ -61,6 +63,8 @@ export default function Home() {
       })
   }, [staleBriefing, setMe])
   const [scoutLine, setScoutLine] = useState(0)
+  /** 출근 전에 들려 보낼 자기소개서를 고르는 창 */
+  const [picking, setPicking] = useState(false)
   const [result, setResult] = useState<{ meeting: Meeting; candidates: Candidate[] } | null>(null)
 
   const village = useQuery({ queryKey: ['village'], queryFn: api.village, refetchInterval: 12_000 })
@@ -69,8 +73,8 @@ export default function Home() {
   const events = useQuery({ queryKey: ['events'], queryFn: api.events, staleTime: 20_000 })
 
   const scout = useMutation({
-    mutationFn: async () => {
-      const [res] = await Promise.all([api.scout(), new Promise((r) => setTimeout(r, 3200))])
+    mutationFn: async (cardId?: string) => {
+      const [res] = await Promise.all([api.scout(cardId), new Promise((r) => setTimeout(r, 3200))])
       return res
     },
     onSuccess: (res) => {
@@ -137,7 +141,7 @@ export default function Home() {
                 </Button>
               </Link>
             ) : (
-              <Button size="lg" onClick={() => scout.mutate()} loading={scout.isPending} icon={<Search className="size-5" />} disabled={nobodyLeft}>
+              <Button size="lg" onClick={() => (me.cards.length ? setPicking(true) : scout.mutate(undefined))} loading={scout.isPending} icon={<Search className="size-5" />} disabled={nobodyLeft}>
                 {meetings.data?.length ? '다음 소개팅 보내기' : '루돌프 출근시키기'}
               </Button>
             )}
@@ -145,11 +149,11 @@ export default function Home() {
               {!me.photo_url && !running ? (
                 <>
                   프로필 사진이 있어야 소개팅을 보낼 수 있습니다.
-                  <br className="hidden sm:block" /> 사진은 성사된 상대에게만 공개됩니다.
+                  <br className="hidden sm:block" /> 사진은 두 분이 모두 수락한 뒤에만 공개됩니다.
                 </>
               ) : (
                 <>
-                  마을을 돌며 가장 잘 맞는 상대를 찾아
+                  들려 보낼 자기소개서를 고르면, 가장 잘 맞는 상대를 찾아
                   <br className="hidden sm:block" /> 그쪽 루돌프와 대신 대화합니다.
                 </>
               )}
@@ -301,6 +305,20 @@ export default function Home() {
         </div>
       </section>
 
+      {picking && (
+        <CardPicker
+          label="출근 준비"
+          title="어떤 자기소개서를 들려 보낼까요?"
+          description={`${me.rudolph.name}는 고르신 소개서에 적힌 내용으로만 상대 루돌프와 대화하고, 궁합도 그 소개서로 계산합니다.`}
+          confirmLabel="이 소개서로 출근시키기"
+          onClose={() => setPicking(false)}
+          onConfirm={(cardId) => {
+            setPicking(false)
+            scout.mutate(cardId)
+          }}
+        />
+      )}
+
       {(scout.isPending || result) && (
         <ScoutOverlay
           pending={scout.isPending}
@@ -427,10 +445,11 @@ export function MatchRow({ match: m }: { match: Match }) {
             m.status === 'pending' && m.my_decision === 'pending' ? 'bg-[#efe6d3]' : 'bg-night-700',
           )}
         >
-          {m.status === 'declined' ? (
-            <Rudolph style={m.partner.style} size={46} glow={false} />
-          ) : (
+          {/* 사진은 두 분이 모두 수락한 뒤(connected)에만 내려옴 */}
+          {m.status === 'connected' ? (
             <Portrait url={m.partner_photo_url} seed={m.partner.user_id} gender={m.partner_gender} name={m.partner.nickname} />
+          ) : (
+            <Rudolph style={m.partner.style} size={46} glow={false} />
           )}
         </span>
         <span className="min-w-0 flex-1">
@@ -542,7 +561,9 @@ function ScoutOverlay({
           <>
             <p className="label-mono text-gold">탐색 보고</p>
             <h2 className="mt-2 text-2xl font-bold tracking-tight text-snow">후보를 {result.candidates.length}분 찾았습니다</h2>
-            <p className="mt-1.5 text-sm text-frost">궁합이 가장 높은 분의 비서와 먼저 미팅을 잡았습니다.</p>
+            <p className="mt-1.5 text-sm text-frost">
+              {result.meeting.my_card ? `‘${cardLabel(result.meeting.my_card.title)}’를 들고, ` : ''}궁합이 가장 높은 분의 비서와 먼저 미팅을 잡았습니다.
+            </p>
 
             <ul className="mt-6 space-y-2.5">
               {result.candidates.map((c, i) => (

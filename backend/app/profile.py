@@ -15,7 +15,7 @@ SEEKINGS = ("male", "female", "any")
 STYLE_OPTIONS = {"fur": FURS, "nose": NOSES, "hat": HATS, "scarf": SCARVES, "acc": ACCS}
 DEFAULT_STYLE = {"fur": "caramel", "nose": "red", "hat": "none", "scarf": "tie", "acc": "none"}
 
-_STR_FIELDS = ("job", "mbti", "region", "intro", "ideal_type", "dealbreakers", "christmas_wish", "budget", "talk_style")
+_STR_FIELDS = ("job", "mbti", "region", "intro", "ideal_type", "dealbreakers", "christmas_wish", "talk_style")
 _LIST_FIELDS = ("hobbies", "values", "availability")
 
 

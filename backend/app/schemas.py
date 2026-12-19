@@ -5,17 +5,9 @@ from typing import Any, Literal, Optional
 from pydantic import BaseModel, Field
 
 
-class SignupIn(BaseModel):
-    email: str = Field(max_length=255)
-    nickname: str = Field(max_length=40)
-
-
-class LoginIn(BaseModel):
-    email: str = Field(max_length=255)
-
-
-class TokenIn(BaseModel):
-    token: str
+class GoogleIn(BaseModel):
+    # 구글 로그인 버튼이 돌려준 ID 토큰 (JWT)
+    credential: str = Field(min_length=1, max_length=8192)
 
 
 class RudolphPatch(BaseModel):
@@ -39,3 +31,18 @@ class DecisionIn(BaseModel):
 
 class ChatIn(BaseModel):
     content: str = Field(max_length=2000)
+
+
+class CardIn(BaseModel):
+    """자기소개서 한 장 (PUT에서는 보내지 않은 항목을 그대로 둠)"""
+
+    title: Optional[str] = Field(default=None, max_length=60)
+    intro: Optional[str] = Field(default=None, max_length=4000)
+    hobbies: Optional[list[str]] = None
+    values: Optional[list[str]] = None
+
+
+class CardPick(BaseModel):
+    """소개팅 출근 · 모임 참여 때 들려 보낼 자기소개서 (없으면 기본 소개서)"""
+
+    card_id: Optional[str] = Field(default=None, max_length=36)

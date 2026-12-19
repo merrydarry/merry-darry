@@ -1,16 +1,17 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { ArrowLeft, ArrowRight, Camera, Check, FileUp, Lock, Plus, Trash2, Wand2, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Camera, Check, FileText, FileUp, Lightbulb, Lock, Trash2, Wand2, X } from 'lucide-react'
 import { api, ApiError } from '../lib/api'
 import type { Acc, Fur, Hat, Me, Nose, Profile, RudolphStyle, Scarf, Tone } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { shrinkImage } from '../lib/image'
 import {
-  ACC, AVAILABILITY_CHIPS, BUDGET_OPTIONS, DEFAULT_STYLE, FUR, HAT, HOBBY_CHIPS, MBTI_OPTIONS, NOSE,
-  REGION_CHIPS, SCARF, TALK_STYLE_OPTIONS, TONE, VALUE_CHIPS,
+  ACC, DEFAULT_STYLE, DOCUMENT_EXAMPLES, FUR, HAT, HOBBY_EXAMPLES, HOBBY_PLACEHOLDER, INTRO_EXAMPLES, INTRO_PROMPTS, NOSE,
+  REGION_CHIPS, SCARF, TALK_STYLE_OPTIONS, TONE, VALUE_EXAMPLES, VALUE_PLACEHOLDER,
 } from '../lib/options'
 import Modal from '../components/Modal'
 import Portrait from '../components/Portrait'
+import { AvailabilityCalendar, MbtiPicker, TagInput } from '../components/ProfileInputs'
 import Rudolph from '../components/Rudolph'
 import { Button, Chip, cx, ErrorNote, Field, Input, Pill, Textarea } from '../components/ui'
 
@@ -28,7 +29,7 @@ type Draft = {
 
 const EMPTY_PROFILE: Profile = {
   job: '', mbti: '', age: null, region: '', intro: '', hobbies: [], values: [], ideal_type: '',
-  dealbreakers: '', christmas_wish: '', availability: [], budget: '', talk_style: '',
+  dealbreakers: '', christmas_wish: '', availability: [], talk_style: '',
 }
 
 const SAMPLE: Partial<Draft> = {
@@ -48,7 +49,6 @@ const SAMPLE: Partial<Draft> = {
     dealbreakers: '약속 시간에 연락 없이 늦는 것, 무례한 말투',
     christmas_wish: '크리스마스이브 저녁에 조용한 재즈바나 맛집에서 편하게 대화하고 싶어요.',
     availability: ['12/24 저녁', '12/25 낮', '12/26 저녁'],
-    budget: '3~5만원',
     talk_style: '주도하는 편',
   },
 }
@@ -56,7 +56,7 @@ const SAMPLE: Partial<Draft> = {
 const STEPS = [
   { key: 'account', label: '채용 공고', title: '먼저, 주인님이 누구신지', sub: '루돌프가 모실 분의 기본 정보입니다.' },
   { key: 'about', label: '주인님 소개', title: '루돌프가 자랑할 거리', sub: '많이 알려 줄수록 루돌프의 영업력이 올라갑니다.' },
-  { key: 'wish', label: '이상형 · 조건', title: '누구를 찾아올까요', sub: '이상형과 크리스마스 일정·예산을 알려 주세요.' },
+  { key: 'wish', label: '이상형 · 조건', title: '누구를 찾아올까요', sub: '이상형과 크리스마스에 가능한 일정을 알려 주세요.' },
   { key: 'style', label: '출근 복장', title: '주인님의 얼굴이 될 루돌프', sub: '복장과 말투를 정해 주세요.' },
   { key: 'done', label: '채용 완료', title: '브리핑이 도착했습니다', sub: '루돌프가 주인님을 이렇게 파악했습니다.' },
 ] as const
@@ -77,6 +77,11 @@ function draftFrom(me?: Me): Draft {
   }
 }
 
+/** 채용 도중에 나갔다 돌아온 경우: 첫 단계(연락처까지)를 이미 저장했다면 다음 단계부터 */
+function resumeFromAbout(mode: 'create' | 'edit', me?: Me): boolean {
+  return mode === 'create' && !!me && !me.onboarded && !!me.contact
+}
+
 /**
  * - 루돌프 채용(처음 설정) · 인사 기록 수정을 모달로 진행
  * - 단계마다 서버에 저장하므로 창을 닫아도 입력한 단계까지는 유지
@@ -93,8 +98,8 @@ export default function OnboardingModal({
   /** 완료 화면의 마지막 버튼 */
   onDone: () => void
 }) {
-  const { me, token, signIn, setMe } = useAuth()
-  const [step, setStep] = useState(() => initialStep ?? (mode === 'create' && me && !me.onboarded ? 1 : 0))
+  const { me, setMe } = useAuth()
+  const [step, setStep] = useState(() => initialStep ?? (resumeFromAbout(mode, me) ? 1 : 0))
   const [draft, setDraft] = useState<Draft>(() => draftFrom(me))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -107,7 +112,7 @@ export default function OnboardingModal({
     if (me && !hydrated.current) {
       hydrated.current = true
       setDraft(draftFrom(me))
-      if (mode === 'create' && !me.onboarded) setStep(1)
+      if (resumeFromAbout(mode, me)) setStep(1)
     }
   }, [me, mode])
 
@@ -126,17 +131,16 @@ export default function OnboardingModal({
   const validate = (): string => {
     if (step === 0) {
       if (!draft.nickname.trim()) return '닉네임을 알려 주세요.'
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(draft.email.trim())) return '이메일 형식을 확인해 주세요.'
       if (!draft.contact.trim()) return '연락처를 적어 주세요. 양쪽이 모두 수락했을 때만 공개됩니다.'
     }
     if (step === 1) {
-      if (!me?.photo_url) return '프로필 사진을 올려 주세요. 루돌프가 성사시킨 상대에게만 공개됩니다.'
+      if (!me?.photo_url) return '프로필 사진을 올려 주세요. 두 분이 모두 수락한 뒤에만 상대에게 공개됩니다.'
       if (!draft.profile.job.trim()) return '직업(하는 일)을 알려 주세요.'
-      if (draft.profile.hobbies.length === 0 && !draft.profile.intro.trim()) return '취미를 하나 이상 고르거나 자기소개를 적어 주세요.'
+      if (draft.profile.hobbies.length === 0 && !draft.profile.intro.trim()) return '취미를 하나 이상 적거나 자기소개를 적어 주세요.'
     }
     if (step === 2) {
       if (!draft.profile.ideal_type.trim()) return '이상형을 한 줄이라도 적어 주세요.'
-      if (draft.profile.availability.length === 0) return '가능한 일정을 하나 이상 골라 주세요.'
+      if (draft.profile.availability.length === 0) return '달력에서 가능한 날짜를 하나 이상 골라 주세요.'
     }
     return ''
   }
@@ -149,11 +153,6 @@ export default function OnboardingModal({
     let briefingStarted = false
     try {
       if (step === 0) {
-        if (!token) {
-          const res = await api.signup(draft.email.trim(), draft.nickname.trim())
-          signIn(res.token, res.me)
-          hydrated.current = true
-        }
         setMe(await api.updateMe({
           nickname: draft.nickname.trim(), gender: draft.gender, seeking: draft.seeking, contact: draft.contact.trim(),
         }))
@@ -175,8 +174,7 @@ export default function OnboardingModal({
         }
       }
     } catch (e) {
-      const message = e instanceof ApiError ? e.message : '저장에 실패했습니다. 다시 시도해 주세요.'
-      setError(e instanceof ApiError && e.status === 409 ? `${message} 창을 닫고 ‘이미 채용했어요’로 로그인해 주세요.` : message)
+      setError(e instanceof ApiError ? e.message : '저장에 실패했습니다. 다시 시도해 주세요.')
       if (briefingStarted) setStep(3)
     } finally {
       setBusy(false)
@@ -308,7 +306,7 @@ export default function OnboardingModal({
             <DoneBody me={me} ready={briefingReady} loadingText={LOADING_LINES[loadingLine]} rudolphName={rudolphName} />
           ) : (
             <div className="space-y-6">
-              {step === 0 && <StepAccount draft={draft} set={set} locked={!!token} />}
+              {step === 0 && <StepAccount draft={draft} set={set} />}
               {step === 1 && <StepAbout draft={draft} setProfile={setProfile} me={me} onMe={setMe} />}
               {step === 2 && <StepWish draft={draft} setProfile={setProfile} />}
               {step === 3 && <StepStyle draft={draft} set={set} setStyle={setStyle} placeholder={rudolphName} />}
@@ -351,11 +349,10 @@ export default function OnboardingModal({
 
 /* ── STEP 0 ─────────────────────────────────────────── */
 function StepAccount({
-  draft, set, locked,
+  draft, set,
 }: {
   draft: Draft
   set: <K extends keyof Draft>(key: K, value: Draft[K]) => void
-  locked: boolean
 }) {
   return (
     <>
@@ -363,16 +360,8 @@ function StepAccount({
         <Field label="닉네임" required hint="상대에게 보이는 이름">
           <Input value={draft.nickname} onChange={(e) => set('nickname', e.target.value)} placeholder="동헌" maxLength={12} autoFocus />
         </Field>
-        <Field label="이메일" required hint="소개팅 결과 보고가 갑니다">
-          <Input
-            type="email"
-            value={draft.email}
-            onChange={(e) => set('email', e.target.value)}
-            placeholder="you@example.com"
-            disabled={locked}
-            autoComplete="email"
-            className={locked ? 'opacity-60' : ''}
-          />
+        <Field label="이메일" hint="로그인한 구글 계정 · 소개팅 결과 보고가 갑니다">
+          <Input type="email" value={draft.email} readOnly disabled aria-readonly className="opacity-60" />
         </Field>
       </div>
       <div className="grid gap-5 sm:grid-cols-2">
@@ -434,41 +423,46 @@ function StepAbout({
         </Field>
       </div>
 
-      <div className="grid gap-5 sm:grid-cols-2">
-        <Group label="사는 곳">
-          {REGION_CHIPS.map((r) => (
-            <Chip key={r} active={p.region === r} onClick={() => setProfile('region', p.region === r ? '' : r)}>
-              {r}
-            </Chip>
-          ))}
-        </Group>
-        <Field label="MBTI" hint="몰라도 괜찮아요">
-          <select
-            value={p.mbti}
-            onChange={(e) => setProfile('mbti', e.target.value)}
-            className="h-12 w-full appearance-none rounded-2xl border border-white/10 bg-night-900/70 px-4 text-[15px] text-snow focus:border-gold/70 focus:outline-none focus:ring-4 focus:ring-gold/10"
-          >
-            <option value="">선택 안 함</option>
-            {MBTI_OPTIONS.map((m) => (
-              <option key={m} value={m}>
-                {m}
-              </option>
-            ))}
-          </select>
+      <Group label="사는 곳">
+        {REGION_CHIPS.map((r) => (
+          <Chip key={r} active={p.region === r} onClick={() => setProfile('region', p.region === r ? '' : r)}>
+            {r}
+          </Chip>
+        ))}
+      </Group>
+
+      <MbtiPicker value={p.mbti} onChange={(v) => setProfile('mbti', v)} />
+
+      <TagInput
+        label="취미 · 관심사"
+        value={p.hobbies}
+        onChange={(v) => setProfile('hobbies', v)}
+        max={8}
+        placeholder={HOBBY_PLACEHOLDER}
+        examples={HOBBY_EXAMPLES}
+        hint="정해진 보기는 없어요. 평소 즐기는 것을 내 말로 적고 Enter를 눌러 주세요."
+      />
+      <TagInput
+        label="중요하게 생각하는 가치"
+        value={p.values}
+        onChange={(v) => setProfile('values', v)}
+        max={6}
+        placeholder={VALUE_PLACEHOLDER}
+        examples={VALUE_EXAMPLES}
+        hint="사람을 만날 때 중요하게 보는 것을 적어 주세요."
+      />
+
+      <div>
+        <Field label="자기소개" hint="말투 그대로 편하게">
+          <Textarea
+            value={p.intro}
+            onChange={(e) => setProfile('intro', e.target.value)}
+            placeholder={`예) ${INTRO_EXAMPLES[0]}`}
+            maxLength={1200}
+          />
         </Field>
+        <IntroGuide />
       </div>
-
-      <ChipPicker label="취미 · 관심사" options={HOBBY_CHIPS} value={p.hobbies} onChange={(v) => setProfile('hobbies', v)} max={8} />
-      <ChipPicker label="중요하게 생각하는 가치" options={VALUE_CHIPS} value={p.values} onChange={(v) => setProfile('values', v)} max={6} />
-
-      <Field label="자기소개" hint="말투 그대로 편하게">
-        <Textarea
-          value={p.intro}
-          onChange={(e) => setProfile('intro', e.target.value)}
-          placeholder="평일엔 뭘 하고 주말엔 뭘 하는지, 요즘 빠져 있는 것, 친구들이 말하는 내 성격…"
-          maxLength={1200}
-        />
-      </Field>
 
       <Documents me={me} onMe={onMe} />
     </>
@@ -483,8 +477,6 @@ function StepWish({
   setProfile: <K extends keyof Profile>(key: K, value: Profile[K]) => void
 }) {
   const p = draft.profile
-  const toggle = (v: string) =>
-    setProfile('availability', p.availability.includes(v) ? p.availability.filter((x) => x !== v) : [...p.availability, v])
   return (
     <>
       <Field label="이상형" required hint="외모보다 ‘어떤 사람’인지">
@@ -507,29 +499,14 @@ function StepWish({
           maxLength={200}
         />
       </Field>
-      <Group label="가능한 일정" required>
-        {AVAILABILITY_CHIPS.map((a) => (
-          <Chip key={a.value} active={p.availability.includes(a.value)} onClick={() => toggle(a.value)}>
-            {a.label}
+      <AvailabilityCalendar value={p.availability} onChange={(v) => setProfile('availability', v)} />
+      <Group label="대화 스타일">
+        {TALK_STYLE_OPTIONS.map((t) => (
+          <Chip key={t} active={p.talk_style === t} onClick={() => setProfile('talk_style', p.talk_style === t ? '' : t)}>
+            {t}
           </Chip>
         ))}
       </Group>
-      <div className="grid gap-5 sm:grid-cols-2">
-        <Group label="1인 예산">
-          {BUDGET_OPTIONS.map((b) => (
-            <Chip key={b} active={p.budget === b} onClick={() => setProfile('budget', p.budget === b ? '' : b)}>
-              {b}
-            </Chip>
-          ))}
-        </Group>
-        <Group label="대화 스타일">
-          {TALK_STYLE_OPTIONS.map((t) => (
-            <Chip key={t} active={p.talk_style === t} onClick={() => setProfile('talk_style', p.talk_style === t ? '' : t)}>
-              {t}
-            </Chip>
-          ))}
-        </Group>
-      </div>
     </>
   )
 }
@@ -740,7 +717,7 @@ export function PhotoField({ me, onMe }: { me?: Me; onMe: (me: Me) => void }) {
           <p className="text-[14.5px] font-semibold text-snow">{has ? '사진이 등록되었습니다' : '얼굴이 보이는 사진 한 장을 올려 주세요'}</p>
           <p className="mt-1 flex items-start gap-1.5 text-[12.5px] leading-relaxed text-frost">
             <Lock className="mt-0.5 size-3.5 shrink-0 text-gold" />
-            마을에는 루돌프만 보입니다. 사진은 두 루돌프가 성사시킨 상대에게만 공개됩니다.
+            마을에는 루돌프만 보입니다. 사진은 소개팅에서 두 분이 모두 수락한 뒤에, 모임에서는 참여한 사람끼리만 공개됩니다.
           </p>
           <div className="mt-3">
             <Button size="sm" variant={has ? 'ghost' : 'gold'} icon={<Camera className="size-3.5" />} onClick={() => input.current?.click()} loading={busy}>
@@ -772,60 +749,27 @@ function Group({ label, children, required }: { label: string; children: ReactNo
   )
 }
 
-function ChipPicker({
-  label, options, value, onChange, max,
-}: {
-  label: string
-  options: string[]
-  value: string[]
-  onChange: (v: string[]) => void
-  max: number
-}) {
-  const [custom, setCustom] = useState('')
-  const all = useMemo(() => [...options, ...value.filter((v) => !options.includes(v))], [options, value])
-  const toggle = (v: string) => {
-    if (value.includes(v)) onChange(value.filter((x) => x !== v))
-    else if (value.length < max) onChange([...value, v])
-  }
-  const add = () => {
-    const v = custom.trim()
-    if (!v) return
-    if (!value.includes(v) && value.length < max) onChange([...value, v])
-    setCustom('')
-  }
+/** 자기소개에 무엇을 쓰면 되는지 보여 주는 안내 (예시는 참고용, 입력 칸에 넣지 않음) */
+function IntroGuide() {
   return (
-    <div>
-      <p className="mb-2.5 flex items-baseline justify-between text-sm font-semibold text-snow">
-        {label}
-        <span className="text-xs font-normal text-frost-dim">
-          {value.length} / {max}
-        </span>
-      </p>
-      <div className="flex flex-wrap gap-2">
-        {all.map((o) => (
-          <Chip key={o} active={value.includes(o)} onClick={() => toggle(o)}>
-            {o}
-          </Chip>
+    <div className="mt-2.5 rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3">
+      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12.5px] text-frost">
+        <Lightbulb className="size-3.5 shrink-0 text-gold" />
+        <span className="font-semibold text-snow">이런 걸 쓰면 좋아요</span>
+        {INTRO_PROMPTS.map((prompt) => (
+          <span key={prompt} className="rounded-full bg-white/[0.07] px-2 py-0.5 text-[12px] text-frost">
+            {prompt}
+          </span>
         ))}
-        <span className="inline-flex h-9 items-center rounded-full border border-dashed border-white/20 pl-3 pr-1">
-          <input
-            value={custom}
-            onChange={(e) => setCustom(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault()
-                add()
-              }
-            }}
-            placeholder="직접 입력"
-            maxLength={14}
-            className="w-20 bg-transparent text-[13px] text-snow placeholder:text-frost-dim focus:outline-none"
-          />
-          <button type="button" onClick={add} aria-label="추가" className="flex size-7 items-center justify-center rounded-full text-frost hover:bg-white/10">
-            <Plus className="size-3.5" />
-          </button>
-        </span>
-      </div>
+      </p>
+      <ul className="mt-2 space-y-1.5">
+        {INTRO_EXAMPLES.map((example) => (
+          <li key={example} className="flex gap-2 text-[12.5px] leading-relaxed text-frost-dim">
+            <span className="shrink-0 font-semibold text-gold/80">예시</span>
+            <span>“{example}”</span>
+          </li>
+        ))}
+      </ul>
     </div>
   )
 }
@@ -918,9 +862,24 @@ function Documents({ me, onMe }: { me?: Me; onMe: (me: Me) => void }) {
 
   return (
     <div>
-      <p className="mb-2.5 flex items-baseline justify-between text-sm font-semibold text-snow">
-        참고 자료 <span className="text-xs font-normal text-frost-dim">포트폴리오 · 자기소개서 · 블로그 글 (PDF, TXT, MD)</span>
+      <p className="mb-1 flex items-baseline justify-between text-sm font-semibold text-snow">
+        참고 자료 <span className="text-xs font-normal text-frost-dim">선택 · PDF, TXT, MD · 최대 4MB</span>
       </p>
+      <p className="mb-2.5 text-[12.5px] leading-relaxed text-frost-dim">
+        나를 더 잘 보여 주는 글이 있으면 올려 주세요. 루돌프만 읽고, 파일이 상대에게 전달되지는 않습니다.
+      </p>
+      <ul className="mb-2.5 grid gap-2 sm:grid-cols-3" aria-label="올리면 좋은 자료 예시">
+        {DOCUMENT_EXAMPLES.map((example) => (
+          <li key={example.title} className="flex items-start gap-2.5 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2.5">
+            <FileText className="mt-0.5 size-4 shrink-0 text-gold" />
+            <span className="min-w-0">
+              <span className="block text-[13px] font-semibold text-snow">{example.title}</span>
+              <span className="block text-[12px] leading-snug text-frost-dim">{example.desc}</span>
+              <span className="mt-1 inline-block rounded bg-white/[0.08] px-1.5 py-px font-mono text-[10px] text-frost">{example.ext}</span>
+            </span>
+          </li>
+        ))}
+      </ul>
       <button
         type="button"
         onClick={() => input.current?.click()}
@@ -945,7 +904,7 @@ function Documents({ me, onMe }: { me?: Me; onMe: (me: Me) => void }) {
         </span>
         <span>
           <span className="block text-sm font-semibold text-snow">{busy ? '루돌프가 읽는 중…' : '파일을 끌어다 놓거나 눌러서 올리기'}</span>
-          <span className="mt-0.5 block text-[12.5px] text-frost-dim">문서를 잘게 나눠 벡터로 기억해 두고, 소개팅 중 필요한 대목을 꺼내 씁니다.</span>
+          <span className="mt-0.5 block text-[12.5px] text-frost-dim">예: 이력서.pdf, 블로그_글.txt — 루돌프가 읽어 두고 소개팅 중 필요한 대목을 꺼내 씁니다.</span>
         </span>
       </button>
       <input ref={input} type="file" accept=".pdf,.txt,.md,application/pdf,text/plain,text/markdown" hidden onChange={(e) => upload(e.target.files?.[0])} />

@@ -9,9 +9,10 @@ from sqlalchemy.orm import Session
 from ..db import get_db
 from ..deps import current_user
 from ..models import Match, Meeting, Photo, Rudolph, User
-from ..security import read_token
+from ..schemas import CardPick
+from ..security import read_session
 from ..serializers import busy_user_ids, get_rudolph, meeting_out, public_rudolph
-from ..services import matching
+from ..services import intro_cards, matching
 
 router = APIRouter(tags=["village"])
 
@@ -20,7 +21,7 @@ MAX_RESIDENTS = 40
 
 def _optional_user_id(authorization: Optional[str]) -> Optional[str]:
     if authorization and authorization.lower().startswith("bearer "):
-        payload = read_token(authorization[7:].strip(), "session")
+        payload = read_session(authorization[7:].strip())
         if payload:
             return payload["u"]
     return None
@@ -49,26 +50,31 @@ def village(authorization: Optional[str] = Header(default=None), db: Session = D
 
 
 @router.post("/scout")
-def scout(user: User = Depends(current_user), db: Session = Depends(get_db)):
-    """내 루돌프 출근: pgvector로 후보를 찾고 1순위와 미팅 개설"""
+def scout(body: Optional[CardPick] = None, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """내 루돌프 출근: 고른 자기소개서를 들고, pgvector로 후보를 찾아 1순위와 미팅 개설
+
+    - card_id가 없으면 기본 소개서
+    - 고른 소개서로만 상대 루돌프와 대화하고 궁합 계산
+    """
     if not user.onboarded:
         raise HTTPException(status_code=400, detail="루돌프가 아직 주인님을 파악하지 못했습니다. 프로필과 브리핑을 먼저 완료해 주세요.")
     running = matching.active_meeting_for(db, user.id)
     if running is not None:
         return {"meeting": meeting_out(db, running, user.id), "candidates": []}
-    # 성사 시 상대에게 사진이 공개되므로, 새 미팅은 사진을 등록한 주인만 가능
+    # 서로 수락하면 상대에게 사진이 공개되므로, 새 미팅은 사진을 등록한 주인만 가능
     if not user.is_demo and db.get(Photo, user.id) is None:
         raise HTTPException(status_code=400, detail="프로필 사진을 먼저 등록해 주세요.")
 
     rudolph = get_rudolph(db, user)
-    candidates = matching.find_candidates(db, user, rudolph, limit=3)
+    card = intro_cards.resolve(db, user, body.card_id if body is not None else None)
+    candidates = matching.find_candidates(db, user, rudolph, limit=3, card=card)
     if not candidates:
         raise HTTPException(
             status_code=404,
             detail="지금은 새로 만나 볼 루돌프가 없습니다. 마을에 새 주민이 오면 다시 출근시켜 주세요.",
         )
     partner, _partner_rudolph, similarity = candidates[0]
-    meeting = matching.create_meeting(db, user, partner, similarity)
+    meeting = matching.create_meeting(db, user, partner, similarity, card=card)
     db.commit()
 
     busy = busy_user_ids(db)

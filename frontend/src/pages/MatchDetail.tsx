@@ -2,12 +2,13 @@ import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Camera, Check, ChevronDown, Copy, Lock, LockOpen, Mail, Send, X } from 'lucide-react'
+import { ArrowLeft, Camera, Check, ChevronDown, Copy, DoorOpen, Lock, LockOpen, LogOut, Mail, Send, X } from 'lucide-react'
 import { api, ApiError } from '../lib/api'
 import type { ChatMessage, MatchDetail as MatchDetailType } from '../lib/api'
 import { useAuth } from '../lib/auth'
+import Modal from '../components/Modal'
 import Portrait from '../components/Portrait'
-import Report, { Confetti, formatTime, Transcript } from '../components/Report'
+import Report, { Confetti, formatDate, formatTime, Transcript } from '../components/Report'
 import Rudolph from '../components/Rudolph'
 import { Button, cx, ErrorNote, Pill, Spinner, TypingDots } from '../components/ui'
 
@@ -23,8 +24,9 @@ export default function MatchDetail() {
   const query = useQuery({
     queryKey: ['match', id],
     queryFn: () => api.match(id),
-    // 상대 결재를 기다리는 동안은 자주 확인
-    refetchInterval: (q) => (q.state.data?.status === 'pending' ? 3000 : false),
+    // - 상대 결재를 기다리는 동안은 자주 확인
+    // - 연결된 뒤에는 상대가 대화방을 나갔는지 가끔 확인
+    refetchInterval: (q) => (q.state.data?.status === 'pending' ? 3000 : q.state.data?.status === 'connected' ? 8000 : false),
   })
   const match = query.data
 
@@ -67,6 +69,9 @@ export default function MatchDetail() {
   const from = params.get('from')
   const connected = match.status === 'connected'
   const declined = match.status === 'declined'
+  const ended = match.status === 'ended'
+  /** 종료된 매칭: 거절했거나, 연결된 뒤 누군가 대화방을 나간 것 */
+  const closed = declined || ended
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
@@ -76,22 +81,20 @@ export default function MatchDetail() {
         <ArrowLeft className="size-4" /> 매칭함
       </Link>
 
-      {from === 'mail' && (
-        <p className="rounded-2xl border border-pine-soft/30 bg-pine/15 px-4 py-3 text-sm text-snow">
-          메일에서 고른 결재가 반영되었습니다. 아래에서 현재 상태를 확인하세요.
-        </p>
-      )}
-      {from === 'open' && !declined && (
+      {from === 'mail' && match.status === 'pending' && (
         <p className="rounded-2xl border border-gold/30 bg-gold/10 px-4 py-3 text-sm leading-relaxed text-snow">
-          메일 링크로 들어오셨습니다. 상대 사진과 두 비서의 대화록을 확인하고 결재해 주세요.
+          메일 링크로 들어오셨습니다. 두 비서의 대화록을 확인하고 결재해 주세요. 사진과 연락처는 두 분이 모두 수락한 뒤에 공개됩니다.
         </p>
       )}
+
+      {/* ── 대화방 종료 안내 ─────────────────────────── */}
+      {ended && <EndedNotice match={match} />}
 
       {/* ── 연결 완료: 연락처 공개 ───────────────────── */}
       {connected && <Connected match={match} />}
 
-      {/* ── 상대 사진: 성사된 뒤 웹에서만 공개 ─────────── */}
-      {!declined && <PartnerCard match={match} />}
+      {/* ── 상대 주인님: 사진은 두 분이 모두 수락한 뒤에만 공개 ── */}
+      {!closed && <PartnerCard match={match} />}
 
       {/* ── 보고서 + 결재 ───────────────────────────── */}
       <Report
@@ -106,6 +109,11 @@ export default function MatchDetail() {
           <p className="text-[14px] leading-relaxed text-ink-soft">
             이 건은 정중히 종료되었습니다. 루돌프가 다음 인연을 찾아오겠습니다.
           </p>
+        ) : ended ? (
+          <p className="text-[14px] leading-relaxed text-ink-soft">
+            {match.ended_by_me ? '주인님이 대화방을 나가셔서' : `${match.partner.nickname}님이 대화방을 나가셔서`} 이 건은 종료되었습니다. 보고서와 대화록은
+            기록으로 남겨 둡니다.
+          </p>
         ) : connected ? (
           <p className="text-[14px] leading-relaxed text-ink">
             <b>양쪽 결재 완료.</b> 여기서부터는 주인님들이 직접 이어 가실 차례입니다. 루돌프는 이만 퇴근하겠습니다.
@@ -115,7 +123,7 @@ export default function MatchDetail() {
             <p className="text-[14px] leading-relaxed text-ink">
               <b>{match.me.nickname} 주인님, 결재 부탁드립니다.</b>
               <br />
-              두 분이 모두 수락해야 연락처와 대화가 열립니다. 한쪽만 수락해서는 공개되지 않습니다.
+              두 분이 모두 수락해야 사진·연락처·대화가 열립니다. 한쪽만 수락해서는 공개되지 않습니다.
             </p>
             <div className="flex items-center gap-2.5">
               <Button variant="danger" onClick={() => decide.mutate('declined')} disabled={decide.isPending} icon={<X className="size-4" />}>
@@ -137,7 +145,7 @@ export default function MatchDetail() {
             <span className="text-ink-soft">
               {match.partner.is_demo
                 ? '데모 주민은 AI가 주인 대신 보고서를 읽고 결재합니다. 잠시만 기다려 주세요.'
-                : '상대도 수락해야 연락처와 대화가 열립니다.'}
+                : '상대도 수락해야 사진·연락처·대화가 열립니다.'}
             </span>
           </div>
         )}
@@ -197,19 +205,40 @@ export default function MatchDetail() {
       </section>
 
       {/* ── 주인님 채팅 ──────────────────────────────── */}
-      {connected ? <OwnerChat match={match} myId={me.id} /> : !declined && <ChatLocked nickname={match.partner.nickname} />}
+      {connected ? <OwnerChat match={match} myId={me.id} /> : !closed && <ChatLocked nickname={match.partner.nickname} />}
 
       {mailOpen && <MailPreview matchRoom={match.room_no} onClose={() => setMailOpen(false)} />}
     </div>
   )
 }
 
-/* ── 상대 주인님 사진 카드 ──────────────────────────── */
+/* ── 대화방 종료 안내 ───────────────────────────────── */
+function EndedNotice({ match }: { match: MatchDetailType }) {
+  return (
+    <section className="glass flex items-start gap-4 rounded-[24px] px-5 py-5">
+      <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-night-700 text-frost">
+        <DoorOpen className="size-5" />
+      </span>
+      <div className="min-w-0">
+        <p className="label-mono text-frost-dim">종료된 매칭</p>
+        <p className="mt-1 text-[16px] font-bold text-snow">
+          {match.ended_by_me ? '대화방을 나왔습니다' : `${match.partner.nickname}님이 대화방을 나갔습니다`}
+          {match.ended_at && <span className="ml-2 text-[12.5px] font-normal text-frost-dim">{formatDate(match.ended_at)}</span>}
+        </p>
+        <p className="mt-1 text-[13px] leading-relaxed text-frost">
+          서로의 사진·연락처·대화는 두 분 모두에게 다시 잠겼습니다. 보고서와 두 비서의 대화록은 계속 볼 수 있습니다.
+        </p>
+      </div>
+    </section>
+  )
+}
+
+/* ── 상대 주인님 카드 (사진은 두 분이 모두 수락한 뒤에만) ── */
 function PartnerCard({ match }: { match: MatchDetailType }) {
   const p = match.partner
   const connected = match.status === 'connected'
   const facts = [p.job, p.region, p.age ? `${p.age}세` : '', p.mbti].filter(Boolean).join(' · ')
-  const illustrated = !match.partner_photo_url
+  const illustrated = connected && !match.partner_photo_url
   return (
     <section className="glass relative overflow-clip rounded-[28px] px-5 py-7 sm:px-8 sm:py-8">
       <div aria-hidden className="pointer-events-none absolute -left-20 -top-24 size-72 rounded-full bg-gold/15 blur-3xl" />
@@ -219,7 +248,25 @@ function PartnerCard({ match }: { match: MatchDetailType }) {
           <span aria-hidden className="absolute -top-3 left-1/2 z-10 h-6 w-20 -translate-x-1/2 -rotate-3 rounded-[3px] bg-gold/75 shadow-sm" />
           <figure className="-rotate-2 animate-pop rounded-[6px] bg-[#fffdf7] p-2.5 pb-3 shadow-[0_28px_60px_-22px_rgba(0,0,0,.85)]">
             <div className="h-[232px] w-[186px] overflow-hidden rounded-[3px] bg-[#efe6d3]">
-              <Portrait url={match.partner_photo_url} seed={p.user_id} gender={match.partner_gender} name={p.nickname} />
+              {connected ? (
+                <Portrait url={match.partner_photo_url} seed={p.user_id} gender={match.partner_gender} name={p.nickname} />
+              ) : (
+                <div
+                  role="img"
+                  aria-label="사진은 두 분이 모두 수락한 뒤에 공개됩니다"
+                  className="flex size-full flex-col items-center justify-center gap-3 px-4 text-center"
+                  style={{ background: 'repeating-linear-gradient(135deg,#e9dfca 0 10px,#efe6d3 10px 20px)' }}
+                >
+                  <span className="flex size-14 items-center justify-center rounded-full bg-ink text-gold shadow-[0_10px_24px_-10px_rgba(0,0,0,.6)]">
+                    <Lock className="size-6" />
+                  </span>
+                  <span className="text-[12.5px] font-bold leading-snug text-ink">
+                    두 분이 모두 수락하면
+                    <br />
+                    사진이 공개됩니다
+                  </span>
+                </div>
+              )}
             </div>
             <figcaption className="mt-2.5 flex items-baseline gap-2 px-0.5 text-ink">
               <span className="font-serif text-[14px] font-bold">{p.nickname}</span>
@@ -232,7 +279,7 @@ function PartnerCard({ match }: { match: MatchDetailType }) {
         </div>
 
         <div className="min-w-0 flex-1 text-center sm:text-left">
-          <p className="label-mono text-gold">상대 주인님 · 성사된 분께만 공개</p>
+          <p className="label-mono text-gold">{connected ? '상대 주인님 · 사진 공개됨' : '상대 주인님 · 사진은 수락 후 공개'}</p>
           <h1 className="mt-2 text-[28px] font-bold leading-tight tracking-tight text-snow sm:text-[32px]">{p.nickname}님</h1>
           {facts && <p className="mt-1.5 text-[14px] text-frost">{facts}</p>}
           {p.one_liner && (
@@ -244,16 +291,17 @@ function PartnerCard({ match }: { match: MatchDetailType }) {
 
           <ul className="mt-5 space-y-2 text-left text-[13px]">
             <li className="flex items-start gap-2.5 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-frost">
-              <Camera className="mt-0.5 size-4 shrink-0 text-pine-soft" />
+              {connected ? <Camera className="mt-0.5 size-4 shrink-0 text-pine-soft" /> : <Lock className="mt-0.5 size-4 shrink-0 text-gold" />}
               <span>
-                <b className="font-semibold text-snow">사진 공개됨</b> · 내 사진도 {p.nickname}님에게 보입니다
+                <b className="font-semibold text-snow">{connected ? '사진 공개됨' : '사진은 아직 잠겨 있습니다'}</b> ·{' '}
+                {connected ? `내 사진도 ${p.nickname}님에게 보입니다` : `내 사진도 ${p.nickname}님에게 아직 보이지 않습니다`}
               </span>
             </li>
             <li className="flex items-start gap-2.5 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-frost">
               {connected ? <LockOpen className="mt-0.5 size-4 shrink-0 text-pine-soft" /> : <Lock className="mt-0.5 size-4 shrink-0 text-gold" />}
               <span>
-                <b className="font-semibold text-snow">{connected ? '연락처 공개됨' : '연락처와 대화는 아직 잠겨 있습니다'}</b> ·{' '}
-                {connected ? '위 카드에서 확인하세요' : '두 분이 모두 수락하면 서로에게 열립니다'}
+                <b className="font-semibold text-snow">{connected ? '연락처 공개됨' : '연락처와 대화도 잠겨 있습니다'}</b> ·{' '}
+                {connected ? '위 카드에서 확인하세요' : '두 분이 모두 수락하면 사진과 함께 서로에게 열립니다'}
               </span>
             </li>
           </ul>
@@ -296,7 +344,7 @@ function Connected({ match }: { match: MatchDetailType }) {
           </span>
         </div>
         <div className="min-w-0 sm:flex-1">
-          <p className="label-mono text-gold">Connected · 연락처 교환 완료</p>
+          <p className="label-mono text-gold">Connected · 사진 · 연락처 공개</p>
           <h1 className="text-balance-ko mt-2 font-display text-[28px] leading-tight text-snow sm:text-[36px]">
             메리 크리스마스,
             <br className="sm:hidden" /> 이제 직접 연락하세요
@@ -334,7 +382,7 @@ function ChatLocked({ nickname }: { nickname: string }) {
       <div className="min-w-0">
         <p className="text-[15px] font-bold text-snow">{nickname}님과의 대화는 아직 잠겨 있습니다</p>
         <p className="mt-0.5 text-[13px] leading-relaxed text-frost-dim">
-          두 분이 모두 수락하면 연락처와 함께 여기에 대화창이 열립니다.
+          두 분이 모두 수락하면 사진·연락처와 함께 여기에 대화창이 열립니다.
         </p>
       </div>
     </section>
@@ -346,7 +394,19 @@ function OwnerChat({ match, myId }: { match: MatchDetailType; myId: string }) {
   const [text, setText] = useState('')
   const [partnerTyping, setPartnerTyping] = useState(false)
   const [error, setError] = useState('')
+  const [leaving, setLeaving] = useState(false)
   const scroller = useRef<HTMLDivElement>(null)
+
+  // 대화방 나가기: 사진·연락처·대화가 두 사람 모두에게 다시 잠김 (되돌릴 수 없음)
+  const leave = useMutation({
+    mutationFn: () => api.leaveMatch(match.id),
+    onSuccess: (data) => {
+      setLeaving(false)
+      qc.setQueryData(['match', match.id], data)
+      qc.invalidateQueries({ queryKey: ['matches'] })
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+    },
+  })
 
   const chat = useQuery({
     queryKey: ['chat', match.id],
@@ -395,7 +455,16 @@ function OwnerChat({ match, myId }: { match: MatchDetailType; myId: string }) {
             <p className="text-[12px] text-frost-dim">여기서부터는 비서 없이, 주인님끼리 직접</p>
           </div>
         </div>
-        {match.partner.is_demo && <Pill tone="gold">데모 주민 · AI가 연기 중</Pill>}
+        <div className="flex shrink-0 items-center gap-2">
+          {match.partner.is_demo && (
+            <span className="hidden sm:inline-flex">
+              <Pill tone="gold">데모 주민 · AI가 연기 중</Pill>
+            </span>
+          )}
+          <Button variant="ghost" size="sm" icon={<LogOut className="size-3.5" />} onClick={() => setLeaving(true)}>
+            대화방 나가기
+          </Button>
+        </div>
       </header>
 
       <div ref={scroller} className="h-80 space-y-2.5 overflow-y-auto px-4 py-4 sm:px-5">
@@ -447,6 +516,36 @@ function OwnerChat({ match, myId }: { match: MatchDetailType; myId: string }) {
         <div className="px-3 pb-3">
           <ErrorNote>{error}</ErrorNote>
         </div>
+      )}
+
+      {leaving && (
+        <Modal label="대화방 나가기" onClose={() => setLeaving(false)} dismissable={!leave.isPending} className="sm:max-w-[440px]">
+          <div className="px-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-7">
+            <span className="flex size-12 items-center justify-center rounded-2xl bg-nose/15 text-nose-soft">
+              <LogOut className="size-5" />
+            </span>
+            <h2 className="mt-4 text-[20px] font-bold tracking-tight text-snow">{match.partner.nickname}님과의 대화방을 나갈까요?</h2>
+            <ul className="mt-3 space-y-1.5 text-[13.5px] leading-relaxed text-frost">
+              <li>· 이 매칭은 종료되고, 매칭함의 ‘종료’로 옮겨집니다.</li>
+              <li>· 서로의 사진·연락처·대화가 두 분 모두에게 다시 잠깁니다.</li>
+              <li>· {match.partner.nickname}님에게는 대화방이 닫혔다는 알림만 갑니다.</li>
+              <li className="font-semibold text-snow">· 나간 뒤에는 되돌릴 수 없습니다.</li>
+            </ul>
+            {leave.isError && (
+              <div className="mt-4">
+                <ErrorNote>{leave.error instanceof ApiError ? leave.error.message : '대화방을 나가지 못했습니다.'}</ErrorNote>
+              </div>
+            )}
+            <div className="mt-6 flex justify-end gap-2.5">
+              <Button variant="ghost" onClick={() => setLeaving(false)} disabled={leave.isPending}>
+                계속 대화하기
+              </Button>
+              <Button onClick={() => leave.mutate()} loading={leave.isPending} icon={<LogOut className="size-4" />}>
+                나가기
+              </Button>
+            </div>
+          </div>
+        </Modal>
       )}
     </section>
   )

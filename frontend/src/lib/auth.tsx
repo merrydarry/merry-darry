@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, ApiError, tokenStore } from './api'
 import type { Me } from './api'
+import { forgetGoogleSession } from './google'
 
 type AuthValue = {
   token: string | null
@@ -13,6 +14,8 @@ type AuthValue = {
   retry: () => void
   signIn: (token: string, me?: Me) => void
   signOut: () => void
+  /** 직접 로그아웃한 직후인지 (세션 만료로 밀려난 경우와 구분) */
+  leftOnPurpose: boolean
   setMe: (me: Me) => void
 }
 
@@ -21,12 +24,20 @@ const AuthContext = createContext<AuthValue | null>(null)
 export function AuthProvider({ children }: { children: ReactNode }) {
   const qc = useQueryClient()
   const [token, setToken] = useState<string | null>(() => tokenStore.get())
+  const [leftOnPurpose, setLeftOnPurpose] = useState(false)
 
-  const signOut = useCallback(() => {
+  /** 세션 비우기 (만료·무효 토큰) */
+  const drop = useCallback(() => {
     tokenStore.clear()
     setToken(null)
     qc.clear()
   }, [qc])
+
+  const signOut = useCallback(() => {
+    forgetGoogleSession()
+    setLeftOnPurpose(true)
+    drop()
+  }, [drop])
 
   const meQuery = useQuery({
     queryKey: ['me'],
@@ -35,7 +46,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return await api.me()
       } catch (e) {
         // 만료되었거나 지워진 계정의 토큰이면 조용히 로그아웃
-        if (e instanceof ApiError && (e.status === 401 || e.status === 404)) signOut()
+        if (e instanceof ApiError && (e.status === 401 || e.status === 404)) drop()
         throw e
       }
     },
@@ -48,6 +59,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     (t: string, me?: Me) => {
       tokenStore.set(t)
       setToken(t)
+      setLeftOnPurpose(false)
       if (me) qc.setQueryData(['me'], me)
       else qc.invalidateQueries({ queryKey: ['me'] })
     },
@@ -65,9 +77,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       retry: () => void meQuery.refetch(),
       signIn,
       signOut,
+      leftOnPurpose,
       setMe,
     }),
-    [token, meQuery.data, meQuery.isPending, meQuery.isError, meQuery.error, meQuery.refetch, signIn, signOut, setMe],
+    [token, meQuery.data, meQuery.isPending, meQuery.isError, meQuery.error, meQuery.refetch, signIn, signOut, leftOnPurpose, setMe],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

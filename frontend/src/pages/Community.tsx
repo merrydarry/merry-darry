@@ -2,11 +2,13 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { CalendarDays, Check, Crown, MapPin, Megaphone, Plus, Sparkles, Users, X } from 'lucide-react'
+import { CalendarDays, Check, Crown, FileText, Lock, MapPin, Megaphone, Plus, Repeat2, Sparkles, Users, X } from 'lucide-react'
 import { api, ApiError } from '../lib/api'
-import type { CommunityEvent, EventInput, PublicRudolph } from '../lib/api'
+import type { CommunityEvent, EventInput, EventPerson, PublicRudolph } from '../lib/api'
 import { useAuth } from '../lib/auth'
+import { cardLabel, CardPicker } from '../components/IntroCards'
 import Modal from '../components/Modal'
+import Portrait from '../components/Portrait'
 import Rudolph from '../components/Rudolph'
 import { Button, Chip, cx, ErrorNote, Field, Input, Pill, Textarea } from '../components/ui'
 import { formatEventDate } from './Home'
@@ -257,6 +259,8 @@ function EventModal({ id, initial, onClose }: { id: string; initial?: CommunityE
   const qc = useQueryClient()
   const [error, setError] = useState('')
   const [confirmCancel, setConfirmCancel] = useState(false)
+  /** 들고 갈 자기소개서를 고르는 창 (join: 새로 참여 / change: 이미 참여한 모임의 소개서 바꾸기) */
+  const [picking, setPicking] = useState<'join' | 'change' | null>(null)
   const query = useQuery({ queryKey: ['event', id], queryFn: () => api.event(id), initialData: initial })
   const e = query.data
 
@@ -267,7 +271,23 @@ function EventModal({ id, initial, onClose }: { id: string; initial?: CommunityE
     qc.invalidateQueries({ queryKey: ['assistant'] })
   }
   const onError = (err: unknown) => setError(err instanceof ApiError ? err.message : '처리하지 못했습니다.')
-  const join = useMutation({ mutationFn: () => api.joinEvent(id), onMutate: () => setError(''), onSuccess: sync, onError })
+  const [pickError, setPickError] = useState('')
+  const join = useMutation({
+    mutationFn: (cardId?: string) => api.joinEvent(id, cardId),
+    onMutate: () => (setError(''), setPickError('')),
+    onSuccess: (event) => {
+      setPicking(null)
+      sync(event)
+    },
+    onError: (err) => {
+      const message = err instanceof ApiError ? err.message : '처리하지 못했습니다.'
+      setPickError(message)
+      setError(message)
+    },
+  })
+  const { me } = useAuth()
+  /** 소개서가 한 장도 없으면(예전 계정) 고르는 창 없이 기본값으로 참여 */
+  const startJoin = () => (me?.cards.length ? (setPickError(''), setPicking('join')) : join.mutate(undefined))
   const leave = useMutation({ mutationFn: () => api.leaveEvent(id), onMutate: () => setError(''), onSuccess: sync, onError })
   const cancel = useMutation({
     mutationFn: () => api.cancelEvent(id),
@@ -352,37 +372,70 @@ function EventModal({ id, initial, onClose }: { id: string; initial?: CommunityE
               </div>
             )}
 
-            <div className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.04] p-3.5">
-              <span className="flex size-12 shrink-0 items-end justify-center overflow-hidden rounded-2xl bg-night-700">
-                <Rudolph style={e.host.style} size={46} glow={false} />
-              </span>
-              <div className="min-w-0">
-                <p className="text-[11.5px] font-semibold text-gold">호스트</p>
-                <p className="truncate text-[14.5px] font-bold text-snow">
-                  {e.host.nickname}님 <span className="font-normal text-frost-dim">· {e.host.rudolph_name}</span>
+            {/* 내가 들고 온 소개서 (참여한 모임에서만) */}
+            {e.joined && e.my_card && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-pine-soft/30 bg-pine/15 px-3.5 py-3">
+                <p className="flex min-w-0 items-center gap-2.5 text-[13.5px] text-snow">
+                  <FileText className="size-4 shrink-0 text-pine-soft" />
+                  <span className="min-w-0">
+                    이 모임에는 <b className="font-bold">‘{cardLabel(e.my_card.title)}’</b>를 들고 왔습니다
+                    <span className="block text-[12px] text-frost">참가자에게는 이 소개서의 사진과 소개만 보입니다.</span>
+                  </span>
                 </p>
-                {(e.host.job || e.host.region) && <p className="truncate text-[12px] text-frost-dim">{[e.host.job, e.host.region].filter(Boolean).join(' · ')}</p>}
+                {e.status !== 'cancelled' && e.status !== 'ended' && (
+                  <Button variant="ghost" size="sm" icon={<Repeat2 className="size-3.5" />} onClick={() => (setPickError(''), setPicking('change'))}>
+                    소개서 바꾸기
+                  </Button>
+                )}
               </div>
-            </div>
+            )}
 
             <div>
-              <p className="mb-2.5 text-[13px] font-semibold text-snow">
-                참여자 <span className="font-normal text-frost-dim">· {e.joined_count}명</span>
+              <p className="mb-2.5 flex items-baseline justify-between gap-3 text-[13px] font-semibold text-snow">
+                <span>
+                  참여자 <span className="font-normal text-frost-dim">· {e.joined_count}명</span>
+                </span>
+                {e.joined && <span className="text-[11.5px] font-normal text-pine-soft">참여가 확정되어 사진과 소개가 공개되었습니다</span>}
               </p>
-              <ul className="flex flex-wrap gap-2">
-                {e.participants.map((p) => (
-                  <li key={p.user_id} className="flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] py-1 pl-1 pr-3">
-                    <span className="flex size-7 items-end justify-center overflow-hidden rounded-full bg-night-700">
-                      <Rudolph style={p.style} size={26} glow={false} />
-                    </span>
-                    <span className="text-[12.5px] font-semibold text-snow">
-                      {p.nickname}
-                      {p.is_me && <span className="ml-1 font-normal text-gold">나</span>}
-                    </span>
-                  </li>
-                ))}
-              </ul>
+              {e.joined ? (
+                <ul className="grid gap-2.5 sm:grid-cols-2">
+                  {e.participants.map((p) => (
+                    <PersonCard key={p.user_id} person={p} host={p.user_id === e.host.user_id} />
+                  ))}
+                </ul>
+              ) : (
+                <>
+                  <ul className="flex flex-wrap gap-2">
+                    {e.participants.map((p) => (
+                      <li key={p.user_id} className="flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] py-1 pl-1 pr-3">
+                        <span className="flex size-7 items-end justify-center overflow-hidden rounded-full bg-night-700">
+                          <Rudolph style={p.style} size={26} glow={false} />
+                        </span>
+                        <span className="text-[12.5px] font-semibold text-snow">
+                          {p.nickname}
+                          {p.user_id === e.host.user_id && <span className="ml-1 font-normal text-gold">호스트</span>}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="mt-2.5 flex items-start gap-1.5 text-[12.5px] leading-relaxed text-frost-dim">
+                    <Lock className="mt-0.5 size-3.5 shrink-0 text-gold" />
+                    참가자들의 사진과 소개는 참여가 확정된 뒤에 공개됩니다. 지금은 루돌프만 보입니다.
+                  </p>
+                </>
+              )}
             </div>
+
+            {/* 참여 전: 루돌프가 먼저 권하는 소개서 */}
+            {!e.joined && e.status === 'open' && e.card_pick?.reason && (
+              <div className="flex items-start gap-3 rounded-2xl border border-white/10 bg-white/[0.04] p-3.5">
+                <FileText className="mt-0.5 size-4 shrink-0 text-gold" />
+                <div className="min-w-0">
+                  <p className="text-[12px] font-bold text-gold">들고 갈 자기소개서 추천 · {cardLabel(e.card_pick.title)}</p>
+                  <p className="mt-1 text-[13.5px] leading-relaxed text-snow">{e.card_pick.reason}</p>
+                </div>
+              </div>
+            )}
 
             <ErrorNote>{error}</ErrorNote>
 
@@ -423,8 +476,8 @@ function EventModal({ id, initial, onClose }: { id: string; initial?: CommunityE
                 </>
               ) : e.status === 'open' ? (
                 <>
-                  <p className="text-[13px] text-frost">참여하면 호스트에게 알림이 갑니다.</p>
-                  <Button size="lg" loading={join.isPending} onClick={() => join.mutate()} icon={<Check className="size-5" />}>
+                  <p className="text-[13px] text-frost">들고 갈 자기소개서를 고른 뒤 참여합니다. 호스트에게 알림이 갑니다.</p>
+                  <Button size="lg" loading={join.isPending} onClick={startJoin} icon={<Check className="size-5" />}>
                     참여하기
                   </Button>
                 </>
@@ -437,7 +490,45 @@ function EventModal({ id, initial, onClose }: { id: string; initial?: CommunityE
           </div>
         </div>
       )}
+
+      {picking && e && (
+        <CardPicker
+          label={picking === 'join' ? '모임 참여' : '소개서 바꾸기'}
+          title="어떤 자기소개서를 들고 갈까요?"
+          description="이 모임 참가자에게는 고르신 소개서의 사진과 소개만 보입니다. 다른 소개서의 내용은 공개되지 않습니다."
+          confirmLabel={picking === 'join' ? '이 소개서로 참여하기' : '이 소개서로 바꾸기'}
+          initialId={picking === 'change' ? e.my_card?.id : undefined}
+          recommended={e.card_pick}
+          busy={join.isPending}
+          error={pickError}
+          onClose={() => setPicking(null)}
+          onConfirm={(cardId) => join.mutate(cardId)}
+        />
+      )}
     </Modal>
+  )
+}
+
+/** 참가자 한 명: 그 사람이 이 모임에 들고 온 소개서의 사진과 소개 (참여한 사람에게만 내려옴) */
+function PersonCard({ person: p, host }: { person: EventPerson; host: boolean }) {
+  const card = p.card
+  const points = card ? [...card.hobbies, ...card.values] : []
+  return (
+    <li className="flex gap-3 rounded-2xl border border-white/10 bg-white/[0.04] p-2.5">
+      <span className="relative h-[84px] w-[66px] shrink-0 overflow-hidden rounded-xl bg-night-700 ring-1 ring-white/10">
+        <Portrait url={card?.photo_url} seed={p.user_id} name={p.nickname} />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center gap-1.5">
+          <span className="truncate text-[14px] font-bold text-snow">{p.nickname}님</span>
+          {host && <Crown className="size-3.5 shrink-0 text-gold" aria-label="호스트" />}
+          {p.is_me && <span className="shrink-0 text-[11.5px] font-semibold text-gold">나</span>}
+        </span>
+        {(p.job || p.region) && <span className="block truncate text-[11.5px] text-frost-dim">{[p.job, p.region].filter(Boolean).join(' · ')}</span>}
+        <span className="mt-1 line-clamp-2 text-[12.5px] leading-snug text-frost">{card?.intro || p.one_liner || '소개를 아직 적지 않았습니다.'}</span>
+        {points.length > 0 && <span className="mt-1 block truncate text-[11.5px] text-frost-dim">{points.slice(0, 3).map((x) => `#${x}`).join(' ')}</span>}
+      </span>
+    </li>
   )
 }
 
@@ -509,7 +600,7 @@ function CreateEventModal({
           <h2 className="mt-1 text-[21px] font-bold tracking-tight text-snow sm:text-[24px]">모임 개최하기</h2>
           <p className="mt-0.5 text-[13px] text-frost">게시하면 루돌프들이 관심 있을 주인님께 알림으로 제안합니다.</p>
         </div>
-        <Button variant="ghost" size="sm" onClick={() => (setForm(SAMPLE_EVENT), setError(''))} className="shrink-0">
+        <Button variant="ghost" size="sm" onClick={() => (setForm((f) => ({ ...SAMPLE_EVENT, card_id: f.card_id })), setError(''))} className="shrink-0">
           예시
         </Button>
         <button type="button" onClick={onClose} disabled={create.isPending} aria-label="닫기" className="flex size-9 shrink-0 items-center justify-center rounded-xl text-frost-dim hover:bg-white/10 hover:text-snow disabled:opacity-40">
@@ -558,6 +649,20 @@ function CreateEventModal({
           <Field label="장소" required>
             <Input value={form.place} onChange={(e) => set('place', e.target.value)} placeholder="서울 성수 재즈바" maxLength={60} />
           </Field>
+
+          {(me?.cards.length ?? 0) > 1 && (
+            <div>
+              <p className="mb-1 text-sm font-semibold text-snow">호스트로 들고 갈 자기소개서</p>
+              <p className="mb-2.5 text-[12.5px] text-frost-dim">참가자에게는 고른 소개서의 사진과 소개만 보입니다.</p>
+              <div className="flex flex-wrap gap-2">
+                {me?.cards.map((card) => (
+                  <Chip key={card.id} active={(form.card_id ?? me.cards[0].id) === card.id} onClick={() => set('card_id', card.id)}>
+                    {card.title}
+                  </Chip>
+                ))}
+              </div>
+            </div>
+          )}
 
           <div>
             <p className="mb-2.5 flex items-baseline justify-between text-sm font-semibold text-snow">

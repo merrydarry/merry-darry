@@ -4,7 +4,7 @@ from __future__ import annotations
 import logging
 import re
 from datetime import datetime
-from typing import Any
+from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field
@@ -15,8 +15,10 @@ from sqlalchemy.orm import Session
 from ..db import get_db
 from ..deps import current_user
 from ..models import Event, EventParticipant, Notification, User
+from ..schemas import CardPick
 from ..serializers import busy_user_ids, get_rudolph, load_pairs, public_rudolph
 from ..services import events as svc
+from ..services import intro_cards
 from ..services.cards import owner_card
 
 log = logging.getLogger("merrydarry.events")
@@ -34,6 +36,8 @@ class EventIn(BaseModel):
     time: str
     place: str = Field(default="", max_length=300)
     capacity: int
+    # 호스트가 이 모임에 내놓을 자기소개서 (없으면 기본 소개서)
+    card_id: Optional[str] = Field(default=None, max_length=36)
 
 
 def _fail(message: str, status: int = 422) -> None:
@@ -102,11 +106,13 @@ def create_event(body: EventIn, user: User = Depends(current_user), db: Session 
     if not user.onboarded:
         raise HTTPException(status_code=400, detail="루돌프 채용(프로필·브리핑)을 마친 뒤에 모임을 열 수 있습니다.")
     data = _clean_input(body)
+    card = intro_cards.get_owned(db, user, body.card_id) if body.card_id else None
     event = Event(host_id=user.id, **data)
     svc.embed_event(event)
     db.add(event)
     db.flush()
-    db.add(EventParticipant(event_id=event.id, user_id=user.id))  # 호스트는 자동 참가
+    # 호스트는 자동 참가
+    db.add(EventParticipant(event_id=event.id, user_id=user.id, card_id=card.id if card is not None else None))
     db.flush()
 
     db.commit()  # 모임 자체는 여기서 확정 (아래 '루돌프들의 탐색'이 실패해도 개최는 유효)
@@ -172,12 +178,23 @@ def get_event(event_id: str, user: User = Depends(current_user), db: Session = D
 
 
 @router.post("/{event_id}/join")
-def join_event(event_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+def join_event(
+    event_id: str, body: Optional[CardPick] = None, user: User = Depends(current_user), db: Session = Depends(get_db)
+):
+    """모임 참여: 고른 자기소개서를 들고 참가 (이미 참가 중이면 들고 온 소개서만 교체)
+
+    - 이 모임의 참가자에게는 고른 소개서의 사진과 소개만 공개
+    - card_id가 없으면 기본 소개서
+    """
+    card = intro_cards.get_owned(db, user, body.card_id) if body is not None and body.card_id else None
     # 정원 경쟁 방지: 모임 행을 잠근 뒤 인원 집계
     event = db.execute(select(Event).where(Event.id == event_id).with_for_update()).scalar_one_or_none()
     if event is None:
         raise HTTPException(status_code=404, detail="모임을 찾을 수 없습니다.")
-    if db.get(EventParticipant, (event.id, user.id)) is None:
+    row = db.get(EventParticipant, (event.id, user.id))
+    if row is not None and card is not None:
+        row.card_id = card.id
+    if row is None:
         if event.status == "cancelled":
             raise HTTPException(status_code=409, detail="취소된 모임입니다.")
         if event.date < svc.today():
@@ -185,7 +202,7 @@ def join_event(event_id: str, user: User = Depends(current_user), db: Session = 
         count = svc.joined_count(db, event.id)
         if count >= event.capacity:
             raise HTTPException(status_code=409, detail="정원이 찼습니다.")
-        db.add(EventParticipant(event_id=event.id, user_id=user.id))
+        db.add(EventParticipant(event_id=event.id, user_id=user.id, card_id=card.id if card is not None else None))
         db.flush()
         host = db.get(User, event.host_id)
         if host is not None:
