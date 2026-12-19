@@ -42,6 +42,8 @@ export default function MatchDetail() {
     onSuccess: (data) => {
       qc.setQueryData(['match', id], data)
       qc.invalidateQueries({ queryKey: ['matches'] })
+      // 수락하며 적은 연락처가 내 정보에도 저장됨
+      qc.invalidateQueries({ queryKey: ['me'] })
     },
   })
 
