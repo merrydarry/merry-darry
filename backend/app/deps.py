@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from .db import get_db
 from .models import User
-from .security import read_token
+from .security import read_session
 
 
 def current_user(
@@ -16,7 +16,7 @@ def current_user(
 ) -> User:
     if not authorization or not authorization.lower().startswith("bearer "):
         raise HTTPException(status_code=401, detail="로그인이 필요합니다.")
-    payload = read_token(authorization[7:].strip(), "session")
+    payload = read_session(authorization[7:].strip())
     if not payload:
         raise HTTPException(status_code=401, detail="로그인이 만료되었습니다. 다시 로그인해 주세요.")
     user = db.get(User, payload["u"])

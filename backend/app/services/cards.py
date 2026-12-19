@@ -6,7 +6,7 @@ import json
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
-from ..models import Rudolph, User
+from ..models import IntroCard, Rudolph, User
 from ..profile import normalise_profile
 
 # - 브리핑 형식 버전
@@ -63,14 +63,30 @@ class Owner:
         return [str(c) for c in ((self.trusted_briefing or {}).get("cautions") or []) if c]
 
 
-def owner_card(user: User, rudolph: Rudolph) -> Owner:
+def owner_card(user: User, rudolph: Rudolph, card: Optional[IntroCard] = None) -> Owner:
+    """card: 이번 자리에 들고 온 자기소개서
+
+    - 기본 소개서가 아니면 소개 문구·취미·가치관을 그 소개서의 것으로 교체
+    - 브리핑은 기본 소개서를 보고 쓴 것이라 다른 소개서에는 사용 안 함
+    """
+    profile = normalise_profile(user.profile)
+    briefing = rudolph.briefing
+    extra: dict[str, Any] = {}
+    if card is not None:
+        extra = {"card_id": card.id, "card_title": card.title}
+        if not card.is_default:
+            profile["intro"] = (card.intro or "").strip()
+            profile["hobbies"] = [str(x) for x in (card.hobbies or [])]
+            profile["values"] = [str(x) for x in (card.values or [])]
+            briefing = None
     return Owner(
         user_id=user.id,
         nickname=user.nickname,
         gender=user.gender,
         rudolph_name=rudolph.name,
         tone=rudolph.tone,
-        profile=normalise_profile(user.profile),
-        briefing=rudolph.briefing,
+        profile=profile,
+        briefing=briefing,
         is_demo=user.is_demo,
+        extra=extra,
     )

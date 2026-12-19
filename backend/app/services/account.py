@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from ..models import Rudolph, User
 from ..profile import GENDERS, SEEKINGS, STYLE_OPTIONS, TONES, merge_profile, normalise_profile, normalise_style
 from ..schemas import MePatch
-from . import memory
+from . import intro_cards, memory
 
 
 def apply_patch(db: Session, user: User, rudolph: Rudolph, body: MePatch) -> bool:
@@ -18,6 +18,7 @@ def apply_patch(db: Session, user: User, rudolph: Rudolph, body: MePatch) -> boo
     - 반환값: 기억/벡터를 다시 만들었는지 여부
     """
     memory_dirty = False
+    renamed = False
 
     if body.nickname is not None:
         nickname = body.nickname.strip()
@@ -27,7 +28,7 @@ def apply_patch(db: Session, user: User, rudolph: Rudolph, body: MePatch) -> boo
             if rudolph.name == f"{user.nickname} 비서":
                 rudolph.name = f"{nickname} 비서"
             user.nickname = nickname
-            memory_dirty = True
+            memory_dirty = renamed = True
     if body.gender is not None:
         if body.gender not in GENDERS:
             raise HTTPException(status_code=422, detail="성별 값이 올바르지 않습니다.")
@@ -68,4 +69,6 @@ def apply_patch(db: Session, user: User, rudolph: Rudolph, body: MePatch) -> boo
         if user.onboarded:
             # 프로필이 바뀌면 매칭 벡터도 함께 갱신 (브리핑은 사용자가 다시 요청할 때 갱신)
             memory.compute_vectors(user, rudolph)
+        # 기본 소개서는 프로필의 소개 항목과 같은 내용으로 유지
+        intro_cards.sync_from_profile(db, user, renamed=renamed)
     return memory_dirty

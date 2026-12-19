@@ -59,6 +59,9 @@ class Settings:
     app_url: str = _app_url()
     on_vercel: bool = bool(_env("VERCEL"))
 
+    # 구글 로그인 (OAuth 클라이언트 ID — 공개 값, 화면에도 그대로 전달)
+    google_client_id: str = _env("GOOGLE_CLIENT_ID")
+
     # LLM
     claude_model: str = _env("CLAUDE_MODEL", "claude-opus-5-5")
     llm_mode_raw: str = _env("LLM_MODE", "auto").lower()

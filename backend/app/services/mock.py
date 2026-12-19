@@ -1,6 +1,6 @@
 """대본(mock) 엔진: Claude 자격 증명이 없거나 호출이 실패했을 때 쓰는 프로필 기반 템플릿
 
-- 두 주인의 실제 프로필 필드(취미·직업·일정·예산·크리스마스 소원)만 삽입
+- 두 주인의 실제 프로필 필드(취미·직업·일정·크리스마스 소원)만 삽입
 - 주인이 입력하지 않은 항목은 그럴듯한 말로 메우지 않고 "아직 받아 두지 못했다"고 응답
 - 입력이 같으면 결과도 항상 동일 (결정적)
 """
@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import re
 import zlib
+from datetime import datetime
 from typing import Any, Optional
 
 from .cards import Owner
@@ -65,20 +66,6 @@ def _slots_overlap(a: list[str], b: list[str]) -> list[str]:
     return [slot for slot in a if slot in b]
 
 
-def _budget_rank(budget: str) -> Optional[int]:
-    nums = [int(n) for n in re.findall(r"\d+", budget or "")]
-    if not nums:
-        return None
-    return max(nums)
-
-
-def _budget_close(a: str, b: str) -> bool:
-    ra, rb = _budget_rank(a), _budget_rank(b)
-    if ra is None or rb is None:
-        return True
-    return abs(ra - rb) < 5
-
-
 def _wish_np(wish: str) -> str:
     """'…에서 편하게 대화하고 싶어요.' → '…에서 편하게 대화하기' (문장 속에 끼워 넣기 좋은 명사구)"""
     text = (wish or "").strip().rstrip(".!~ ")
@@ -113,7 +100,7 @@ def _caution(owner: Owner) -> str:
 
 # ── 미팅 대사 ───────────────────────────────────────────────────────────────
 
-STAGES = ["인사·주인 소개", "취향/가치관 탐색", "조건 확인·조율", "일정/예산 조율", "마무리 인사"]
+STAGES = ["인사·주인 소개", "취향/가치관 탐색", "조건 확인·조율", "일정 조율", "마무리 인사"]
 
 
 def stage_index(turn: int, max_turns: int) -> int:
@@ -140,7 +127,6 @@ def meeting_line(me: Owner, other: Owner, turn: int, max_turns: int) -> str:
     wish = _wish_np(p.get("christmas_wish") or "")
     values = _and(p.get("values") or [], 2)
     avail = ", ".join((p.get("availability") or [])[:3])
-    budget = p.get("budget") or ""
 
     if stage == 0:
         if job and me.hobbies:
@@ -202,25 +188,20 @@ def meeting_line(me: Owner, other: Owner, turn: int, max_turns: int) -> str:
     if stage == 3:
         if nth % 2 == 0:
             lead = "잘 알겠습니다. " if stage_index(turn - 1, max_turns) == 2 else ""
-            avail_part = f"저희 주인님께서는 {avail} 일정이 가능하시고" if avail else "저희 주인님의 가능한 일정은 아직 받아 두지 못했고"
-            budget_part = f", 예산은 1인당 {budget} 선을 생각하고 계십니다." if budget else ", 예산도 아직 받아 두지 못했습니다."
-            return f"{lead}일정을 말씀드리면 {avail_part}{budget_part} 그쪽 사정은 어떠신지요?"
+            avail_part = (
+                f"저희 주인님께서는 {avail} 일정이 가능하십니다."
+                if avail
+                else "저희 주인님의 가능한 일정은 아직 받아 두지 못했습니다."
+            )
+            return f"{lead}일정을 말씀드리면 {avail_part} 그쪽 사정은 어떠신지요?"
         if overlap:
             sched = f"다행히 {josa(overlap[0], '이/가')} 겹칩니다."
         elif avail:
             sched = f"일정은 조율이 조금 필요하겠습니다만, 저희는 {avail} 가능합니다."
         else:
             sched = "일정은 주인님께 확인한 뒤 맞춰 보겠습니다."
-        if budget and q.get("budget"):
-            money = (
-                f" 예산도 저희 쪽이 1인당 {budget}이라 무리가 없겠습니다."
-                if _budget_close(budget, q["budget"])
-                else f" 예산은 저희 쪽이 1인당 {budget}이라, 중간 지점을 찾으면 되겠습니다."
-            )
-        else:
-            money = ""
         idea = f" 당일에는 '{wish}' 쪽으로 준비해 보면 어떨까 합니다." if wish else ""
-        return f"{sched}{money}{idea}"
+        return f"{sched}{idea}"
 
     # 마무리
     closers = [
@@ -245,8 +226,6 @@ def verdict(me: Owner, other: Owner, similarity: float) -> dict[str, Any]:
         score += 4
     elif mine and theirs:
         score -= 14  # 일정이 하나도 안 겹치면 만남 자체가 어려움
-    if not _budget_close(p.get("budget") or "", q.get("budget") or ""):
-        score -= 3
     score_i = int(max(35, min(97, round(score))))
     is_match = score_i >= 60
 
@@ -265,8 +244,6 @@ def verdict(me: Owner, other: Owner, similarity: float) -> dict[str, Any]:
     concerns: list[str] = []
     if mine and theirs and not overlap:
         concerns.append("가능한 일정이 겹치지 않아 한쪽의 양보가 필요합니다")
-    if not _budget_close(p.get("budget") or "", q.get("budget") or ""):
-        concerns.append(f"예산 눈높이가 다릅니다 ({p.get('budget') or '미입력'} vs {q.get('budget') or '미입력'})")
 
     job = q.get("job") or "직업 미상"
     if is_match:
@@ -293,12 +270,13 @@ def verdict(me: Owner, other: Owner, similarity: float) -> dict[str, Any]:
 
 # ── 약속 초안 ───────────────────────────────────────────────────────────────
 
-_WEEKDAYS_2026 = {"12/24": "목", "12/25": "금", "12/26": "토", "12/27": "일", "12/31": "목"}
+SEASON_YEAR = 2026  # 가능한 일정('12/24 저녁')의 해
+_WEEKDAYS = "월화수목금토일"
 _TIMES = [("저녁", "19:00"), ("밤", "21:00"), ("낮", "13:00"), ("점심", "12:30"), ("오전", "11:00"), ("오후", "15:00")]
 
 
 def plan(a: Owner, b: Owner) -> dict[str, str]:
-    """두 주인이 입력한 일정·예산·지역만으로 약속 초안 작성 (입력이 없는 칸은 '미정'으로 두고 그 사실을 명시)"""
+    """두 주인이 입력한 일정·지역만으로 약속 초안 작성 (입력이 없는 칸은 '미정'으로 두고 그 사실을 명시)"""
     pa, pb = a.profile, b.profile
     mine, theirs = pa.get("availability") or [], pb.get("availability") or []
     overlap = _slots_overlap(mine, theirs)
@@ -307,8 +285,10 @@ def plan(a: Owner, b: Owner) -> dict[str, str]:
         slot = slots[0]
         m = re.search(r"(\d{1,2})\s*/\s*(\d{1,2})", slot)
         if m:
-            key = f"{int(m.group(1))}/{int(m.group(2))}"
-            weekday = _WEEKDAYS_2026.get(key)
+            try:
+                weekday = _WEEKDAYS[datetime(SEASON_YEAR, int(m.group(1)), int(m.group(2))).weekday()]
+            except ValueError:  # 달력에 없는 날짜
+                weekday = ""
             date = f"{int(m.group(1))}월 {int(m.group(2))}일" + (f" ({weekday})" if weekday else "")
         else:
             date = slot
@@ -330,19 +310,8 @@ def plan(a: Owner, b: Owner) -> dict[str, str]:
         or _wish_np(pb.get("christmas_wish") or "")
         or (f"{shared[0]} 함께하기" if shared else "식사하며 이야기 나누기 (비서의 제안)")
     )
-    ra, rb = _budget_rank(pa.get("budget") or ""), _budget_rank(pb.get("budget") or "")
-    one_budget = pa.get("budget") or pb.get("budget")
-    if ra is not None and rb is not None:
-        budget = f"1인당 {min(ra, rb)}만원 이내"
-    elif one_budget:
-        budget = f"1인당 {one_budget}"
-        if not (pa.get("budget") and pb.get("budget")):
-            when_note += "예산은 한 분이 적어 주신 값입니다. "
-    else:
-        budget = "미정 (두 분이 정해 주세요)"
-        when_note += "예산은 두 분 모두 적지 않으셨습니다. "
     note = when_note + "장소 예약은 주인님들께서 직접 진행해 주시기 바랍니다. 비서는 예약 전화가 서툽니다."
-    return {"date": date, "time": time, "place": place, "activity": activity, "budget": budget, "note": note}
+    return {"date": date, "time": time, "place": place, "activity": activity, "note": note}
 
 
 # ── 브리핑 ──────────────────────────────────────────────────────────────────

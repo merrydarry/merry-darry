@@ -7,3 +7,6 @@ anthropic>=1.0
 pypdf>=5.0
 python-multipart>=0.0.9
 python-dotenv>=1.0
+# 구글 로그인 ID 토큰 검증 (requests는 google-auth의 HTTP 전송용)
+google-auth>=2.30
+requests>=2.31

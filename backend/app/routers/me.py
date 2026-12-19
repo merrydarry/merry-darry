@@ -11,10 +11,10 @@ from sqlalchemy.orm import Session
 
 from ..db import get_db
 from ..deps import current_user
-from ..models import Document, MemoryChunk, Outbox, Photo, User, utcnow
-from ..schemas import MePatch
+from ..models import CardPhoto, Document, MemoryChunk, Outbox, Photo, User, utcnow
+from ..schemas import CardIn, MePatch
 from ..serializers import get_rudolph, iso, me_out
-from ..services import account, agent, memory
+from ..services import account, agent, intro_cards, memory
 from ..services.cards import owner_card
 
 log = logging.getLogger("merrydarry.me")
@@ -51,22 +51,96 @@ def _sniff_image(data: bytes) -> Optional[str]:
     return None
 
 
-@router.post("/me/photo")
-def upload_photo(file: UploadFile = File(...), user: User = Depends(current_user), db: Session = Depends(get_db)):
-    """프로필 사진 등록/교체 (사진은 매칭이 성사된 상대에게만, 매칭 화면에서만 공개)"""
+def _read_photo(file: UploadFile) -> tuple[bytes, str]:
     data = file.file.read(MAX_PHOTO_BYTES + 1)
     if len(data) > MAX_PHOTO_BYTES:
         raise HTTPException(status_code=413, detail="사진은 3MB 이하만 올릴 수 있습니다.")
     mime = _sniff_image(data)
     if mime is None:
         raise HTTPException(status_code=415, detail="JPG, PNG, WEBP 사진만 올릴 수 있습니다.")
+    return data, mime
+
+
+def _save_profile_photo(db: Session, user: User, data: bytes, mime: str) -> None:
     photo = db.get(Photo, user.id)
     key = secrets.token_urlsafe(24)  # 저장할 때마다 새 key → 예전 URL은 즉시 무효
     if photo is None:
         db.add(Photo(user_id=user.id, key=key, mime=mime, data=data))
     else:
         photo.key, photo.mime, photo.data, photo.updated_at = key, mime, data, utcnow()
+
+
+@router.post("/me/photo")
+def upload_photo(file: UploadFile = File(...), user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """프로필 사진(= 기본 소개서의 사진) 등록/교체
+
+    - 소개팅: 두 주인이 모두 수락한 뒤에만 상대에게 공개
+    - 모임: 참여한 사람끼리만 공개
+    """
+    data, mime = _read_photo(file)
+    _save_profile_photo(db, user, data, mime)
     db.commit()
+    return me_out(db, user)
+
+
+# ── 자기소개서 ──────────────────────────────────────────────────────────────
+# 응답은 모두 me_out (화면이 내 정보와 소개서 목록을 한 번에 갱신)
+
+
+@router.post("/me/cards")
+def create_card(body: CardIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    data = intro_cards.clean_input(body.title, body.intro, body.hobbies, body.values)
+    intro_cards.create(db, user, data)
+    db.commit()
+    return me_out(db, user)
+
+
+@router.put("/me/cards/{card_id}")
+def update_card(card_id: str, body: CardIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    card = intro_cards.get_owned(db, user, card_id)
+    data = intro_cards.clean_input(body.title, body.intro, body.hobbies, body.values, current=card)
+    intro_cards.apply_update(db, user, get_rudolph(db, user), card, data)
+    db.commit()
+    return me_out(db, user)
+
+
+@router.delete("/me/cards/{card_id}")
+def delete_card(card_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    intro_cards.remove(db, user, intro_cards.get_owned(db, user, card_id))
+    db.commit()
+    return me_out(db, user)
+
+
+@router.post("/me/cards/{card_id}/photo")
+def upload_card_photo(
+    card_id: str, file: UploadFile = File(...), user: User = Depends(current_user), db: Session = Depends(get_db)
+):
+    """소개서 한 장의 사진 (기본 소개서면 프로필 사진을 교체)"""
+    card = intro_cards.get_owned(db, user, card_id)
+    data, mime = _read_photo(file)
+    if card.is_default:
+        _save_profile_photo(db, user, data, mime)
+    else:
+        row = db.get(CardPhoto, card.id)
+        key = secrets.token_urlsafe(24)
+        if row is None:
+            db.add(CardPhoto(card_id=card.id, user_id=user.id, key=key, mime=mime, data=data))
+        else:
+            row.key, row.mime, row.data, row.updated_at = key, mime, data, utcnow()
+    db.commit()
+    return me_out(db, user)
+
+
+@router.delete("/me/cards/{card_id}/photo")
+def delete_card_photo(card_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """소개서에 따로 올린 사진을 지우고 기본 사진으로 되돌림 (기본 소개서의 사진은 지울 수 없음)"""
+    card = intro_cards.get_owned(db, user, card_id)
+    if card.is_default:
+        raise HTTPException(status_code=400, detail="기본 소개서의 사진은 지울 수 없습니다. 다른 사진으로 바꿔 주세요.")
+    row = db.get(CardPhoto, card.id)
+    if row is not None:
+        db.delete(row)
+        db.commit()
     return me_out(db, user)
 
 
@@ -165,6 +239,9 @@ def make_briefing(user: User = Depends(current_user), db: Session = Depends(get_
     rudolph.briefing = briefing
     memory.compute_vectors(user, rudolph)
     user.onboarded = True
+    # 온보딩 답변으로 첫 자기소개서 생성 (이미 있으면 프로필과 같은 내용으로 맞춤)
+    intro_cards.ensure_default(db, user)
+    intro_cards.sync_from_profile(db, user)
     db.commit()
     return me_out(db, user)
 
