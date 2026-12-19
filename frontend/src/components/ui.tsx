@@ -315,7 +315,7 @@ export function ScoreRing({
         />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center leading-none">
-        <span className={cx('font-display text-[1.7em]', tone === 'paper' ? 'text-foreground' : 'text-foreground')} style={{ fontSize: size * 0.3 }}>
+        <span className={cx('text-[1.7em] font-semibold', tone === 'paper' ? 'text-foreground' : 'text-foreground')} style={{ fontSize: size * 0.3 }}>
           {v}
         </span>
         <span className={cx('mt-1 text-[10px] font-semibold', tone === 'paper' ? 'text-muted-foreground' : 'text-subtle')}>

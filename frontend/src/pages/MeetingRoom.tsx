@@ -336,6 +336,11 @@ function Room({ id }: { id: string }) {
             대본 모드 · API 키를 넣으면 Claude가 직접 대화합니다
           </Pill>
         )}
+        {meeting.engine === 'instant' && (
+          <Pill tone="gold" className="normal-case">
+            시연 모드 · 미팅을 바로 마치고 매칭 메일을 보냈습니다
+          </Pill>
+        )}
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
@@ -533,7 +538,7 @@ function Room({ id }: { id: string }) {
 function Side({ who, talking }: { who: PublicRudolph; talking: boolean }) {
   return (
     <div className="flex w-[92px] flex-col items-center text-center">
-      <span className={cx('flex size-[72px] items-end justify-center overflow-hidden rounded-2xl bg-cream ring-1 transition-shadow', talking ? 'ring-gold' : 'ring-border')}>
+      <span className={cx('flex size-[72px] items-end justify-center overflow-hidden rounded-2xl bg-cream ring-1 transition-shadow', talking ? 'ring-primary' : 'ring-border')}>
         <Rudolph style={who.style} size={70} talking={talking} />
       </span>
       <span className="mt-2 w-full truncate text-[12.5px] font-semibold text-foreground">{who.rudolph_name}</span>

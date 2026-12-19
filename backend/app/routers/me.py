@@ -23,6 +23,7 @@ router = APIRouter(tags=["me"])
 MAX_UPLOAD_BYTES = 4 * 1024 * 1024  # Vercel 함수의 요청 본문 한도(4.5MB)보다 작게
 MAX_PHOTO_BYTES = 3 * 1024 * 1024
 MAX_DOCUMENTS = 8
+MAX_CARD_DOCUMENTS = 3
 
 
 @router.get("/me")
@@ -170,17 +171,24 @@ def _extract_text(filename: str, data: bytes) -> str:
     raise HTTPException(status_code=415, detail="PDF, TXT, MD 파일만 올릴 수 있습니다.")
 
 
-@router.post("/me/documents")
-def upload_document(file: UploadFile = File(...), user: User = Depends(current_user), db: Session = Depends(get_db)):
+def _save_document(db: Session, user: User, file: UploadFile, card_id: Optional[str] = None) -> None:
+    """올린 파일을 읽어 기억 조각으로 저장
+
+    - card_id 없음: 공통 자료 (모든 소개서가 함께 참고, 브리핑에도 사용)
+    - card_id 있음: 그 소개서 전용 자료 (그 소개서를 들고 간 자리에서만 검색)
+    """
     filename = (file.filename or "document").split("/")[-1].split("\\")[-1].strip() or "document"
     data = file.file.read(MAX_UPLOAD_BYTES + 1)
     if len(data) > MAX_UPLOAD_BYTES:
         raise HTTPException(status_code=413, detail="파일은 4MB 이하만 올릴 수 있습니다.")
     if not data:
         raise HTTPException(status_code=400, detail="빈 파일입니다.")
-    count = db.execute(select(func.count()).select_from(Document).where(Document.user_id == user.id)).scalar_one()
-    if count >= MAX_DOCUMENTS:
-        raise HTTPException(status_code=400, detail=f"문서는 최대 {MAX_DOCUMENTS}개까지 올릴 수 있습니다.")
+    scope = Document.card_id.is_(None) if card_id is None else Document.card_id == card_id
+    limit = MAX_DOCUMENTS if card_id is None else MAX_CARD_DOCUMENTS
+    count = db.execute(select(func.count()).select_from(Document).where(Document.user_id == user.id, scope)).scalar_one()
+    if count >= limit:
+        where = "문서는" if card_id is None else "소개서 한 장에 자료는"
+        raise HTTPException(status_code=400, detail=f"{where} 최대 {limit}개까지 올릴 수 있습니다.")
 
     text = _extract_text(filename, data).replace("\x00", "").strip()
     if len(text) < 10:
@@ -192,8 +200,28 @@ def upload_document(file: UploadFile = File(...), user: User = Depends(current_u
             status_code=413,
             detail=f"문서가 너무 깁니다 ({len(text):,}자). {memory.MAX_DOC_CHARS:,}자 이하로 나눠서 올려 주세요.",
         )
-    memory.ingest_document(db, user, filename, text)
+    memory.ingest_document(db, user, filename, text, card_id=card_id)
+
+
+@router.post("/me/documents")
+def upload_document(file: UploadFile = File(...), user: User = Depends(current_user), db: Session = Depends(get_db)):
+    _save_document(db, user, file)
     _mark_briefing_stale(db, user)
+    db.commit()
+    return me_out(db, user)
+
+
+@router.post("/me/cards/{card_id}/documents")
+def upload_card_document(
+    card_id: str, file: UploadFile = File(...), user: User = Depends(current_user), db: Session = Depends(get_db)
+):
+    """소개서 한 장에만 쓰는 자료 (기본 소개서는 프로필과 같은 소개서라 공통 자료로 저장)"""
+    card = intro_cards.get_owned(db, user, card_id)
+    if card.is_default:
+        _save_document(db, user, file)
+        _mark_briefing_stale(db, user)
+    else:
+        _save_document(db, user, file, card_id=card.id)
     db.commit()
     return me_out(db, user)
 
@@ -203,8 +231,10 @@ def delete_document(doc_id: str, user: User = Depends(current_user), db: Session
     doc = db.get(Document, doc_id)
     if doc is None or doc.user_id != user.id:
         raise HTTPException(status_code=404, detail="문서를 찾을 수 없습니다.")
+    shared = doc.card_id is None
     db.delete(doc)  # memory_chunks는 FK ON DELETE CASCADE로 함께 삭제
-    _mark_briefing_stale(db, user)
+    if shared:  # 브리핑은 공통 자료로만 작성
+        _mark_briefing_stale(db, user)
     db.commit()
     return me_out(db, user)
 

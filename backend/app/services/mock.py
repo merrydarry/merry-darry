@@ -214,7 +214,8 @@ def meeting_line(me: Owner, other: Owner, turn: int, max_turns: int) -> str:
 # ── 평가 ────────────────────────────────────────────────────────────────────
 
 
-def verdict(me: Owner, other: Owner, similarity: float) -> dict[str, Any]:
+def verdict(me: Owner, other: Owner, similarity: float, force_match: bool = False) -> dict[str, Any]:
+    """force_match: 시연 모드용, 점수가 모자라도 만나 볼 만한 점수(60)까지 올림"""
     p, q = me.profile, other.profile
     shared = _shared(me.hobbies, other.hobbies)
     shared_values = _shared(p.get("values") or [], q.get("values") or [])
@@ -227,6 +228,8 @@ def verdict(me: Owner, other: Owner, similarity: float) -> dict[str, Any]:
     elif mine and theirs:
         score -= 14  # 일정이 하나도 안 겹치면 만남 자체가 어려움
     score_i = int(max(35, min(97, round(score))))
+    if force_match:
+        score_i = max(score_i, 60)
     is_match = score_i >= 60
 
     good: list[str] = []

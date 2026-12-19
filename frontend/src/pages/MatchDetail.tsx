@@ -314,7 +314,7 @@ function PartnerCard({ match }: { match: MatchDetailType }) {
               )}
             </div>
             <figcaption className="mt-2.5 flex items-baseline gap-2 px-0.5 text-foreground">
-              <span className="font-serif text-[14px] font-bold">{p.nickname}</span>
+              <span className="text-[14px] font-bold">{p.nickname}</span>
               <span className="tabular-nums text-[9.5px] text-muted-foreground">ROOM {String(match.room_no).padStart(2, '0')}</span>
             </figcaption>
           </figure>

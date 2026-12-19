@@ -123,7 +123,7 @@ def card_chunks(user: User, card: IntroCard) -> list[str]:
 
 
 def rebuild_card_memory(db: Session, user: User, card: IntroCard) -> int:
-    db.execute(delete(MemoryChunk).where(MemoryChunk.card_id == card.id))
+    db.execute(delete(MemoryChunk).where(MemoryChunk.card_id == card.id, MemoryChunk.source == "card"))
     texts = card_chunks(user, card)
     if texts:
         label = f"{CARD_LABEL} · {card.title}"[:255]
@@ -168,15 +168,19 @@ def chunk_text(text: str, size: int = CHUNK_SIZE, overlap: int = CHUNK_OVERLAP) 
     return chunks
 
 
-def ingest_document(db: Session, user: User, filename: str, text: str) -> Document:
+def ingest_document(db: Session, user: User, filename: str, text: str, card_id: Optional[str] = None) -> Document:
+    """card_id가 있으면 그 소개서를 들고 간 자리에서만 검색되는 자료"""
     pieces = chunk_text(text)
-    doc = Document(user_id=user.id, filename=filename[:255], chars=len(text), chunks=len(pieces))
+    doc = Document(user_id=user.id, card_id=card_id, filename=filename[:255], chars=len(text), chunks=len(pieces))
     db.add(doc)
     db.flush()
     vectors = embeddings.embed_documents(pieces)
     for piece, vec in zip(pieces, vectors):
         db.add(
-            MemoryChunk(user_id=user.id, source="doc", doc_id=doc.id, label=filename[:255], content=piece, embedding=vec)
+            MemoryChunk(
+                user_id=user.id, source="doc", doc_id=doc.id, card_id=card_id, label=filename[:255], content=piece,
+                embedding=vec,
+            )
         )
     db.flush()
     return doc
@@ -188,8 +192,8 @@ def ingest_document(db: Session, user: User, filename: str, text: str) -> Docume
 def retrieve(db: Session, user_id: str, query: str, k: int = 4, card_id: Optional[str] = None) -> list[dict[str, str]]:
     """해당 주인의 기억에서만 코사인 거리 기준 top-k
 
-    - 공유 정보(프로필·올린 자료)와, 이번에 들고 온 소개서(card_id)의 조각만 검색
-    - 다른 소개서에 적은 내용은 섞이지 않음
+    - 공유 정보(프로필·공통 자료)와, 이번에 들고 온 소개서(card_id)의 조각(소개 문구·그 소개서에 올린 자료)만 검색
+    - 다른 소개서에 적거나 올린 내용은 섞이지 않음
     """
     if not query or not query.strip():
         return []
@@ -207,10 +211,10 @@ def retrieve(db: Session, user_id: str, query: str, k: int = 4, card_id: Optiona
 
 
 def top_chunks(db: Session, user_id: str, limit: int = 8) -> list[dict[str, str]]:
-    """브리핑 작성용: 문서 청크 위주로 앞에서부터"""
+    """브리핑 작성용: 공통 자료의 조각을 앞에서부터 (소개서 전용 자료는 그 소개서의 자리에서만 사용)"""
     rows = db.execute(
         select(MemoryChunk.label, MemoryChunk.content)
-        .where(MemoryChunk.user_id == user_id, MemoryChunk.source == "doc")
+        .where(MemoryChunk.user_id == user_id, MemoryChunk.source == "doc", MemoryChunk.card_id.is_(None))
         .order_by(MemoryChunk.created_at, MemoryChunk.id)
         .limit(limit)
     ).all()
