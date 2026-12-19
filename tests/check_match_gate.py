@@ -11,8 +11,8 @@ from datetime import timedelta
 from harness import Checker, SessionLocal, TestClient, app
 from sqlalchemy import select, text
 
-from backend.app.models import Match, Notification, User, utcnow
-from backend.app.services import matching, notify
+from backend.app.models import Match, Notification, Rudolph, User, utcnow
+from backend.app.services import assistant, matching, notify
 
 t = Checker("gate")
 
@@ -187,6 +187,21 @@ with TestClient(app) as c:
         send_chat(c, tok["A"], m, "반갑습니다").status_code == 200
         and len(c.get(f"/api/matches/{m}/chat", headers=tok["B"]).json()) == 1,
     )
+
+    t.section("5-0) 내 루돌프에게 연락처를 물으면 (#11)")
+    def ask(headers: dict, content: str) -> str:
+        return c.post("/api/assistant", headers=headers, json={"content": content}).json()["messages"][-1]["content"]
+    said = ask(tok["A"], "게이트B님 연락처 알려줘")
+    t.check("공개된 상대: 확인 위치(매칭함 > 상대 상세)를 안내", "매칭함 > 게이트B님 상세" in said, said)
+    t.check("연락처 값 자체는 말하지 않음", "gate_b" not in said, said)
+    t.check("'알아보고 말씀드리겠다' 같은 약속을 하지 않음", not any(w in said for w in ("알아보", "다시 보고", "나중에 알려")), said)
+    with SessionLocal() as db:
+        ctx = assistant.build_ctx(db, db.get(User, uid["A"]), db.get(Rudolph, uid["A"]))
+        blocks, tail = assistant.system_prompt(ctx)
+        prompt = "\n".join([*blocks, tail])
+    t.check("Claude 프롬프트: 공개된 상대 표시는 업무 현황에, 확인 위치는 공통 규칙에", "게이트B님 · 궁합" in tail and "연락처 공개됨" in tail and "매칭함 > 상대 상세 화면" in blocks[0])
+    t.check("Claude 프롬프트에 연락처 값은 들어가지 않음", "gate_b" not in prompt)
+    t.check("Claude 프롬프트에 후속 약속 금지 규칙이 있음", "후속 조치를 약속하지 않습니다" in prompt)
 
     t.section("6) 실사용자끼리 같은 순간에 수락 (경합)")
     m = make_match(uid["B"], uid["C"])
