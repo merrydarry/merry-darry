@@ -136,7 +136,8 @@ export type Meeting = {
   match_id: string | null
   /** 내 루돌프가 이 미팅에 들고 간 자기소개서 */
   my_card: CardRef | null
-  engine: 'claude' | 'mock'
+  /** instant: 시연 모드로 바로 마친 미팅 */
+  engine: 'claude' | 'mock' | 'instant'
   created_at: string
   finished_at: string | null
 }
@@ -386,19 +387,22 @@ export const api = {
     return request<Me>(`/me/cards/${id}/photo`, { method: 'POST', body: form })
   },
   deleteCardPhoto: (id: string) => request<Me>(`/me/cards/${id}/photo`, { method: 'DELETE' }),
-
   /** 소개서 한 장에만 쓰는 자료 (지울 때는 deleteDocument) */
   uploadCardDocument: (id: string, file: File) => {
     const form = new FormData()
     form.append('file', file)
     return request<Me>(`/me/cards/${id}/documents`, { method: 'POST', body: form })
   },
+
   village: () => request<Village>('/village'),
-  /** cardId: 들려 보낼 자기소개서 (없으면 기본 소개서) */
-  scout: (cardId?: string) =>
+  /**
+   * - cardId: 들려 보낼 자기소개서 (없으면 기본 소개서)
+   * - instant: 시연 모드 (데모 주민과의 미팅을 바로 마치고 매칭 메일 발송)
+   */
+  scout: (cardId?: string, instant = false) =>
     request<{ meeting: Meeting; candidates: Candidate[] }>('/scout', {
       method: 'POST',
-      body: json(cardId ? { card_id: cardId } : {}),
+      body: json({ ...(cardId ? { card_id: cardId } : {}), ...(instant ? { instant: true } : {}) }),
     }),
 
   meetings: () => request<Meeting[]>('/meetings'),
