@@ -20,6 +20,7 @@ export default function MatchDetail() {
   const [showTranscript, setShowTranscript] = useState(false)
   const [mailOpen, setMailOpen] = useState(false)
   const [celebrate, setCelebrate] = useState(false)
+  const [confirmDecline, setConfirmDecline] = useState(false)
 
   const query = useQuery({
     queryKey: ['match', id],
@@ -118,6 +119,22 @@ export default function MatchDetail() {
           <p className="text-[14px] leading-relaxed text-ink">
             <b>양쪽 결재 완료.</b> 여기서부터는 주인님들이 직접 이어 가실 차례입니다. 루돌프는 이만 퇴근하겠습니다.
           </p>
+        ) : match.my_decision === 'pending' && confirmDecline ? (
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <p className="text-[14px] leading-relaxed text-ink">
+              <b>정말 거절하시겠습니까?</b>
+              <br />
+              거절하면 되돌릴 수 없습니다. {match.partner.nickname}님께는 '정중히 사양하셨다'는 알림만 가고, 사진·대화는 열리지 않습니다.
+            </p>
+            <div className="flex items-center gap-2.5">
+              <Button variant="paper" onClick={() => setConfirmDecline(false)} disabled={decide.isPending}>
+                돌아가기
+              </Button>
+              <Button variant="danger" onClick={() => decide.mutate('declined')} loading={decide.isPending} icon={<X className="size-4" />}>
+                거절 확정
+              </Button>
+            </div>
+          </div>
         ) : match.my_decision === 'pending' ? (
           <div className="flex flex-wrap items-center justify-between gap-4">
             <p className="text-[14px] leading-relaxed text-ink">
@@ -126,7 +143,7 @@ export default function MatchDetail() {
               두 분이 모두 수락해야 사진·연락처·대화가 열립니다. 한쪽만 수락해서는 공개되지 않습니다.
             </p>
             <div className="flex items-center gap-2.5">
-              <Button variant="danger" onClick={() => decide.mutate('declined')} disabled={decide.isPending} icon={<X className="size-4" />}>
+              <Button variant="danger" onClick={() => setConfirmDecline(true)} disabled={decide.isPending} icon={<X className="size-4" />}>
                 정중히 거절
               </Button>
               <Button size="lg" onClick={() => decide.mutate('accepted')} loading={decide.isPending} icon={<Check className="size-5" />}>
