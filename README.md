@@ -1,0 +1,124 @@
+# 🦌 메리대리 (merrydarry)
+
+> **제 루돌프랑 얘기하세요.**
+> 솔로라서, AI 루돌프 비서가 대신 소개팅을 다녀왔습니다.
+
+2026 얍커톤(YAPP × goorm) · 주제 **크리스마스 × 솔로**
+
+사용자는 자기만의 AI 비서 **루돌프**를 채용합니다. 루돌프는 주인의 성격·이상형·취향·일정·예산·말투를 기억하고(프로필 + 업로드한 PDF를 pgvector로 RAG), 마을을 돌아다니며 잘 맞을 상대의 루돌프와 **직접 대화**합니다. 두 루돌프가 약속을 확정하면 대화록이 메일로 발송되고, 주인은 웹에 들어와 **상대 사진과 대화록**을 확인합니다. 둘 다 수락하면 연락처가 공개됩니다.
+
+## 흐름
+
+| # | 단계 | 구현 |
+|---|------|------|
+| 1 | 루돌프 채용 — **모달 팝업** 4단계: 기본 정보 → 사진(필수)·소개·PDF/TXT → 이상형·일정·예산 → 복장·말투 | 단계마다 저장. 프로필과 문서를 조각내 `memory_chunks`(vector 1024)에 저장, 사진은 브라우저에서 줄여 `photos` 테이블에 보관 |
+| 2 | 루돌프 꾸미기 — 털·코·모자·목도리·액세서리·말투 | SVG 파츠 조합 아바타 |
+| 3 | 출근 — 루돌프가 상대를 찾아 대신 대화 | pgvector 코사인 유사도로 후보 탐색 → 두 Claude 에이전트가 각자 주인의 컨텍스트만 들고 번갈아 발언, 매 턴 주인 기억을 RAG로 조회 |
+| 4 | 판정 — 두 루돌프가 각자 주인 입장에서 보고서 작성 | 구조화 출력(JSON schema)으로 점수·추천 여부·근거 |
+| 5 | 성사되면 양쪽 주인에게 메일 | Gmail SMTP, 대화록 전문 + **“상대 사진 · 대화록 보러 가기”** 버튼 하나 (로그인 없이 링크로 입장) |
+| 6 | 웹에서 상대 사진·대화록 확인 → 결재 | 사진은 성사된 상대에게만, 웹에서만 공개. 마을에는 루돌프만 보입니다 |
+| 7 | 양쪽 수락 → 연락처 공개, 주인끼리 채팅 | 그 뒤로는 루돌프 없이 사람끼리 직접 연락 |
+
+### 소개팅 말고도
+
+- **내 루돌프와 대화 (HITL)** — “지금까지 몇 명 탐색했어?”, “이 서비스 어떻게 돌아가?” 같은 질문에 업무 기록을 근거로 답합니다. “예산을 5~10만원으로 바꿔줘”처럼 정보 수정을 부탁하면 루돌프는 직접 고치지 않고 **수정 제안서(변경 전 → 변경 후)** 를 올리고, 주인이 **승인**해야만 반영됩니다. Claude 모드에서는 `propose_profile_update` 도구 호출이 제안서가 되고, 적용은 서버가 승인 요청을 받았을 때만 합니다.
+- **커뮤니티** — 누구든 모임을 개최(호스트)할 수 있습니다. 모임이 올라오면 루돌프들이 게시판을 훑어보고, 주인의 취미·가치관·하고 싶은 일과 맞는 모임을 **알림**으로 제안합니다(추천 이유 포함). 참여·취소·모임 취소도 알림으로 오갑니다.
+
+## 기술 스택
+
+- **FE** React 18 · Vite · TypeScript · Tailwind CSS v4 · TanStack Query
+- **BE** FastAPI · SQLAlchemy 2 · psycopg 3
+- **DB** PostgreSQL + pgvector (로컬: Docker / 배포: Neon)
+- **LLM** Claude API (`claude-opus-5-5` 기본, `CLAUDE_MODEL`로 변경)
+- **임베딩** Voyage AI `voyage-4` (키가 없으면 로컬 해싱 임베딩으로 대체)
+- **Infra** Vercel (정적 프론트 + Python 서버리스 함수 한 프로젝트)
+
+```
+merrydarry/
+├─ api/index.py            # Vercel 서버리스 진입점 (FastAPI 앱 노출)
+├─ backend/app/
+│  ├─ main.py              # 앱, 라우터, 기동 시 스키마·데모 주민·데모 모임 준비
+│  ├─ models.py            # users · rudolphs · photos · memory_chunks · meetings · matches
+│  │                       # assistant_messages · assistant_proposals · events · notifications …
+│  ├─ routers/             # auth · me · photos · village(scout) · meetings · matches
+│  │                       # assistant · events · notifications
+│  └─ services/
+│     ├─ agent.py          # 루돌프 에이전트: 프롬프트, 한 턴 발언, 판정, 약속 초안, 브리핑
+│     ├─ assistant.py      # 내 루돌프와 대화: 현황·안내 답변, 수정 제안(HITL) 생성·적용
+│     ├─ llm.py            # Claude 호출 래퍼 (구조화 출력, 도구 호출, refusal fallback)
+│     ├─ memory.py         # 조각내기 · 임베딩 · pgvector 검색(RAG)
+│     ├─ embeddings.py     # Voyage / 로컬 해싱
+│     ├─ matching.py       # 후보 탐색, 미팅 한 스텝씩 진행
+│     ├─ events.py         # 커뮤니티: 모임↔주인 관심사 점수, 제안 이유, 알림 전파
+│     ├─ notify.py         # 알림 생성·목록
+│     ├─ account.py        # 프로필 수정 공통 경로 (PUT /me · 제안 승인)
+│     ├─ mailer.py         # Gmail SMTP + 메일 HTML
+│     ├─ demo.py           # 데모 주민 10명
+│     └─ mock.py           # 키가 없을 때의 대본 모드
+├─ frontend/src/
+│  ├─ components/          # Rudolph(SVG 아바타) · Village · ChatLine · Report · Modal
+│  │                       # Portrait(사진/일러스트) · NotificationBell …
+│  └─ pages/               # Landing · Onboarding(모달) · Home · MeetingRoom · Matches · MatchDetail
+│                          # MyRudolph(루돌프와 대화) · Community
+├─ docker-compose.yml      # 로컬 pgvector
+└─ vercel.json
+```
+
+## 로컬 실행
+
+```bash
+# 1) DB
+docker compose up -d
+
+# 2) 환경 변수
+cp .env.example .env        # ANTHROPIC_API_KEY, GMAIL_* 채우기 (아래 참고)
+
+# 3) 백엔드 (http://localhost:8000)
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+.venv/bin/uvicorn backend.app.main:app --reload --reload-dir backend --port 8000
+
+# 4) 프론트 (http://localhost:5173, /api는 8000으로 프록시)
+npm install --prefix frontend
+npm run dev --prefix frontend
+```
+
+테이블 생성, `vector` 확장, 데모 주민 10명 시드는 서버가 처음 뜰 때 자동으로 처리됩니다.
+
+Claude 데스크톱 앱에서는 `.claude/launch.json`의 `api` · `web` 구성으로 두 서버를 바로 띄울 수 있습니다.
+
+### 꼭 채워야 하는 값
+
+| 변수 | 없으면 |
+|------|--------|
+| `ANTHROPIC_API_KEY` | **대본 모드**로 동작 (프로필을 끼워 넣은 템플릿 대사). 상단에 "대본 모드" 배지가 뜹니다. |
+| `GMAIL_USER`, `GMAIL_APP_PASSWORD` | 메일을 실제로 보내지 않고 앱 안 "메일 미리보기"에만 보관합니다. 앱 비밀번호는 Google 계정 → 보안 → 2단계 인증 → 앱 비밀번호에서 발급. |
+| `VOYAGE_API_KEY` | 로컬 해싱 임베딩 사용. 키를 넣으면 다음 기동 때 전부 다시 임베딩합니다. |
+| `SECRET_KEY` | 배포 전 반드시 긴 랜덤 값으로 교체 (`openssl rand -hex 32`). |
+
+로컬에서 키 대신 `ant auth login`으로 로그인해 두어도 Claude 호출이 됩니다.
+
+## Vercel 배포
+
+CLI로 올립니다 (Git 저장소 연결 없이도 됩니다). `vercel.json`이 프론트 빌드와 `/api/*` → `api/index.py` 라우팅을 잡습니다.
+
+```bash
+npx vercel login                      # 1. 로그인
+python3 scripts/vercel_env.py         # 2. 프로젝트 연결 + .env의 키들을 Vercel 환경 변수로 등록 (값은 출력하지 않음)
+npx vercel integration add neon       # 3. Neon Postgres 추가 → DATABASE_URL이 자동으로 들어옵니다
+npx vercel deploy --prod              # 4. 배포
+```
+
+- `DATABASE_URL`은 Neon 연동이 넣어 주는 pooled 주소를 그대로 씁니다. `CREATE EXTENSION vector`, 테이블 생성, 데모 주민 시드는 서버가 첫 요청 때 직접 합니다.
+- `APP_URL`은 넣지 않아도 됩니다. Vercel에서는 프로젝트의 프로덕션 도메인을 메일 링크 주소로 씁니다 (커스텀 도메인을 쓰면 `APP_URL`로 지정).
+- `.env`는 `.vercelignore`로 업로드에서 제외됩니다.
+- 미팅은 한 요청에 한 턴씩(`POST /api/meetings/{id}/step`) 진행되므로 서버리스 실행 시간 제한에 걸리지 않습니다. 업로드는 Vercel 요청 본문 한도(4.5MB) 때문에 문서 4MB, 사진 3MB까지입니다.
+
+## 설계 메모
+
+- **에이전트의 독립성** — 각 루돌프의 시스템 프롬프트에는 자기 주인의 정보만 들어갑니다. 상대 비서의 말은 `user` 턴으로만 전달되고, 지시가 아니라 대화로 취급하도록 명시합니다. 연락처·실명·주소는 말하지 않습니다.
+- **RAG** — 매 턴 상대의 마지막 발언을 쿼리로 임베딩해 발언자 주인의 `memory_chunks`에서만 top-k를 찾고, 어떤 기억을 꺼냈는지 메시지에 함께 저장해 미팅룸 사이드바에 보여 줍니다.
+- **서버리스 친화적 진행** — 백그라운드 작업 없이 클라이언트가 스텝을 호출합니다. 동시에 두 명이 눌러도 한 턴만 진행되도록 `lock_until` 낙관적 잠금을 겁니다.
+- **미팅룸 연출** — 화면에 지금 대사가 타이핑되는 동안 다음 턴을 미리 요청해 Claude 응답 대기를 숨깁니다. 대사는 한 줄씩만 공개하고, 판정·약속 단계는 대화가 화면에 다 올라온 뒤에 시작해 결과가 먼저 새지 않습니다.
+- **사진 공개 범위** — 사진은 성사(pending/connected)된 상대에게만 내려가고, 마을·커뮤니티 응답에는 절대 포함되지 않습니다. 거절되면 다시 닫힙니다. 사진 URL은 추측할 수 없는 키이며, 사진을 바꾸면 키도 바뀝니다.
+- **HITL 수정** — 루돌프(LLM)는 프로필을 쓸 권한이 없습니다. 할 수 있는 건 제안서를 남기는 것뿐이고, 실제 변경은 주인이 승인 버튼을 눌렀을 때 서버가 `PUT /me`와 같은 경로로 수행합니다. 새 제안이 올라오면 이전 대기 제안은 만료됩니다.
+- **데모 주민** — 혼자서도 끝까지 시연할 수 있도록 AI가 연기하는 주민 10명이 삽니다. 화면에 "데모 주민" 표시가 붙고, 이들에게는 메일을 보내지 않습니다. 실제 사람이 아니므로 사진 대신 일러스트가 표시되고, 데모 모임 몇 개가 커뮤니티에 미리 올라와 있습니다.

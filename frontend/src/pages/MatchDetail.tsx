@@ -1,0 +1,475 @@
+import { useEffect, useRef, useState } from 'react'
+import type { FormEvent } from 'react'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { ArrowLeft, Camera, Check, ChevronDown, Copy, Lock, LockOpen, Mail, Send, X } from 'lucide-react'
+import { api, ApiError } from '../lib/api'
+import type { ChatMessage, MatchDetail as MatchDetailType } from '../lib/api'
+import { useAuth } from '../lib/auth'
+import Portrait from '../components/Portrait'
+import Report, { Confetti, formatTime, Transcript } from '../components/Report'
+import Rudolph from '../components/Rudolph'
+import { Button, cx, ErrorNote, Pill, Spinner, TypingDots } from '../components/ui'
+
+export default function MatchDetail() {
+  const { id = '' } = useParams()
+  const { me } = useAuth()
+  const qc = useQueryClient()
+  const [params] = useSearchParams()
+  const [showTranscript, setShowTranscript] = useState(false)
+  const [mailOpen, setMailOpen] = useState(false)
+  const [celebrate, setCelebrate] = useState(false)
+
+  const query = useQuery({
+    queryKey: ['match', id],
+    queryFn: () => api.match(id),
+    // 상대 결재를 기다리는 동안은 자주 확인
+    refetchInterval: (q) => (q.state.data?.status === 'pending' ? 3000 : false),
+  })
+  const match = query.data
+
+  const decide = useMutation({
+    mutationFn: (decision: 'accepted' | 'declined') => api.decide(id, decision),
+    onSuccess: (data) => {
+      qc.setQueryData(['match', id], data)
+      qc.invalidateQueries({ queryKey: ['matches'] })
+    },
+  })
+
+  // 연결되는 순간 색종이
+  const prev = useRef<string | undefined>(undefined)
+  useEffect(() => {
+    if (match?.status === 'connected' && prev.current && prev.current !== 'connected') {
+      prev.current = match.status
+      setCelebrate(true)
+      // 연락처 카드는 맨 위에 생기므로 그쪽으로 데려간다
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+      const t = window.setTimeout(() => setCelebrate(false), 5200)
+      return () => window.clearTimeout(t)
+    }
+    prev.current = match?.status
+  }, [match?.status])
+
+  if (query.isError) {
+    return (
+      <div className="mx-auto max-w-md py-16 text-center">
+        <ErrorNote>{query.error instanceof ApiError ? query.error.message : '매칭 정보를 불러오지 못했습니다.'}</ErrorNote>
+        <Link to="/matches" className="mt-5 inline-block">
+          <Button variant="ghost" icon={<ArrowLeft className="size-4" />}>
+            매칭함으로
+          </Button>
+        </Link>
+      </div>
+    )
+  }
+  if (!match || !me) return <Spinner label="서류를 꺼내 오는 중…" />
+
+  const from = params.get('from')
+  const connected = match.status === 'connected'
+  const declined = match.status === 'declined'
+
+  return (
+    <div className="mx-auto max-w-4xl space-y-6">
+      {celebrate && <Confetti />}
+
+      <Link to="/matches" className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-frost hover:text-snow">
+        <ArrowLeft className="size-4" /> 매칭함
+      </Link>
+
+      {from === 'mail' && (
+        <p className="rounded-2xl border border-pine-soft/30 bg-pine/15 px-4 py-3 text-sm text-snow">
+          메일에서 고른 결재가 반영되었습니다. 아래에서 현재 상태를 확인하세요.
+        </p>
+      )}
+      {from === 'open' && !declined && (
+        <p className="rounded-2xl border border-gold/30 bg-gold/10 px-4 py-3 text-sm leading-relaxed text-snow">
+          메일 링크로 들어오셨습니다. 상대 사진과 두 비서의 대화록을 확인하고 결재해 주세요.
+        </p>
+      )}
+
+      {/* ── 연결 완료: 연락처 공개 ───────────────────── */}
+      {connected && <Connected match={match} />}
+
+      {/* ── 상대 사진: 성사된 뒤 웹에서만 공개 ─────────── */}
+      {!declined && <PartnerCard match={match} />}
+
+      {/* ── 보고서 + 결재 ───────────────────────────── */}
+      <Report
+        meeting={match.meeting}
+        approvals={[
+          { label: '담당 비서', state: 'done' },
+          { label: `${match.me.nickname}`, state: match.my_decision },
+          { label: `${match.partner.nickname}`, state: match.partner_decision },
+        ]}
+      >
+        {declined ? (
+          <p className="text-[14px] leading-relaxed text-ink-soft">
+            이 건은 정중히 종료되었습니다. 루돌프가 다음 인연을 찾아오겠습니다.
+          </p>
+        ) : connected ? (
+          <p className="text-[14px] leading-relaxed text-ink">
+            <b>양쪽 결재 완료.</b> 여기서부터는 주인님들이 직접 이어 가실 차례입니다. 루돌프는 이만 퇴근하겠습니다.
+          </p>
+        ) : match.my_decision === 'pending' ? (
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <p className="text-[14px] leading-relaxed text-ink">
+              <b>{match.me.nickname} 주인님, 결재 부탁드립니다.</b>
+              <br />
+              수락해도 상대가 수락하기 전까지 연락처는 공개되지 않습니다.
+            </p>
+            <div className="flex items-center gap-2.5">
+              <Button variant="danger" onClick={() => decide.mutate('declined')} disabled={decide.isPending} icon={<X className="size-4" />}>
+                정중히 거절
+              </Button>
+              <Button size="lg" onClick={() => decide.mutate('accepted')} loading={decide.isPending} icon={<Check className="size-5" />}>
+                수락하기
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center gap-3 text-[14px] text-ink">
+            <span className="flex items-center gap-2 font-semibold">
+              <span className="text-nose">
+                <TypingDots />
+              </span>
+              {match.partner.nickname}님의 결재를 기다리는 중입니다
+            </span>
+            <span className="text-ink-soft">수락하시면 바로 연락처가 열립니다.</span>
+          </div>
+        )}
+        {decide.isError && (
+          <div className="mt-3">
+            <ErrorNote>{decide.error instanceof ApiError ? decide.error.message : '결재에 실패했습니다.'}</ErrorNote>
+          </div>
+        )}
+      </Report>
+
+      {/* ── 메일 발송 상태 ───────────────────────────── */}
+      {match.email && (
+        <div className="glass flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3">
+          <p className="flex min-w-0 items-center gap-2.5 text-[13.5px] text-frost">
+            <Mail className="size-4 shrink-0 text-gold" />
+            <span className="min-w-0">
+              {match.email.status === 'sent' ? (
+                <>
+                  대화록 전문을 <b className="font-semibold text-snow">{match.email.to}</b> 로 보냈습니다.
+                </>
+              ) : match.email.status === 'preview' ? (
+                <>메일 서버(Gmail SMTP)가 아직 연결되지 않아 발송하지 않고 미리보기로 보관했습니다.</>
+              ) : match.email.status === 'failed' ? (
+                <>메일 발송에 실패했습니다. 미리보기로 내용을 확인할 수 있습니다.</>
+              ) : (
+                <>이 계정으로는 메일을 보내지 않았습니다.</>
+              )}
+            </span>
+          </p>
+          <Button variant="ghost" size="sm" onClick={() => setMailOpen(true)}>
+            메일 미리보기
+          </Button>
+        </div>
+      )}
+
+      {/* ── 대화록 ───────────────────────────────────── */}
+      <section className="glass overflow-hidden rounded-[24px]">
+        <button
+          type="button"
+          onClick={() => setShowTranscript((v) => !v)}
+          aria-expanded={showTranscript}
+          className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left"
+        >
+          <span>
+            <span className="label-mono text-gold">Transcript</span>
+            <span className="mt-1 block text-[15px] font-bold text-snow">
+              두 비서의 대화록 전문 <span className="font-normal text-frost-dim">· {match.meeting.messages.length}마디</span>
+            </span>
+          </span>
+          <ChevronDown className={cx('size-5 text-frost transition-transform', showTranscript && 'rotate-180')} />
+        </button>
+        {showTranscript && (
+          <div className="border-t border-white/10 px-4 py-5 sm:px-5">
+            <Transcript meeting={match.meeting} tone="dark" />
+          </div>
+        )}
+      </section>
+
+      {/* ── 주인님 채팅 ──────────────────────────────── */}
+      {!declined && <OwnerChat match={match} myId={me.id} />}
+
+      {mailOpen && <MailPreview matchRoom={match.room_no} onClose={() => setMailOpen(false)} />}
+    </div>
+  )
+}
+
+/* ── 상대 주인님 사진 카드 ──────────────────────────── */
+function PartnerCard({ match }: { match: MatchDetailType }) {
+  const p = match.partner
+  const connected = match.status === 'connected'
+  const facts = [p.job, p.region, p.age ? `${p.age}세` : '', p.mbti].filter(Boolean).join(' · ')
+  const illustrated = !match.partner_photo_url
+  return (
+    <section className="glass relative overflow-clip rounded-[28px] px-5 py-7 sm:px-8 sm:py-8">
+      <div aria-hidden className="pointer-events-none absolute -left-20 -top-24 size-72 rounded-full bg-gold/15 blur-3xl" />
+      <div className="relative flex flex-col items-center gap-7 sm:flex-row sm:items-center sm:gap-10">
+        {/* 폴라로이드 */}
+        <div className="relative shrink-0">
+          <span aria-hidden className="absolute -top-3 left-1/2 z-10 h-6 w-20 -translate-x-1/2 -rotate-3 rounded-[3px] bg-gold/75 shadow-sm" />
+          <figure className="-rotate-2 animate-pop rounded-[6px] bg-[#fffdf7] p-2.5 pb-3 shadow-[0_28px_60px_-22px_rgba(0,0,0,.85)]">
+            <div className="h-[232px] w-[186px] overflow-hidden rounded-[3px] bg-[#efe6d3]">
+              <Portrait url={match.partner_photo_url} seed={p.user_id} gender={match.partner_gender} name={p.nickname} />
+            </div>
+            <figcaption className="mt-2.5 flex items-baseline gap-2 px-0.5 text-ink">
+              <span className="font-serif text-[14px] font-bold">{p.nickname}</span>
+              <span className="font-mono text-[9.5px] tracking-widest text-ink-soft">ROOM {String(match.room_no).padStart(2, '0')}</span>
+            </figcaption>
+          </figure>
+          <span className="absolute -bottom-3 -right-5 flex size-[58px] items-end justify-center overflow-hidden rounded-2xl bg-night-700 ring-4 ring-night-800" title={p.rudolph_name}>
+            <Rudolph style={p.style} size={54} glow={false} />
+          </span>
+        </div>
+
+        <div className="min-w-0 flex-1 text-center sm:text-left">
+          <p className="label-mono text-gold">상대 주인님 · 성사된 분께만 공개</p>
+          <h1 className="mt-2 text-[28px] font-bold leading-tight tracking-tight text-snow sm:text-[32px]">{p.nickname}님</h1>
+          {facts && <p className="mt-1.5 text-[14px] text-frost">{facts}</p>}
+          {p.one_liner && (
+            <p className="text-balance-ko mt-3.5 font-serif text-[15.5px] leading-relaxed text-snow/90">
+              “{p.one_liner}”
+              <span className="ml-1.5 whitespace-nowrap font-sans text-[12px] text-frost-dim">— {p.rudolph_name}</span>
+            </p>
+          )}
+
+          <ul className="mt-5 space-y-2 text-left text-[13px]">
+            <li className="flex items-start gap-2.5 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-frost">
+              <Camera className="mt-0.5 size-4 shrink-0 text-pine-soft" />
+              <span>
+                <b className="font-semibold text-snow">사진 공개됨</b> · 내 사진도 {p.nickname}님에게 보입니다
+              </span>
+            </li>
+            <li className="flex items-start gap-2.5 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-frost">
+              {connected ? <LockOpen className="mt-0.5 size-4 shrink-0 text-pine-soft" /> : <Lock className="mt-0.5 size-4 shrink-0 text-gold" />}
+              <span>
+                <b className="font-semibold text-snow">{connected ? '연락처 공개됨' : '연락처는 아직 잠겨 있습니다'}</b> ·{' '}
+                {connected ? '위 카드에서 확인하세요' : '두 분이 모두 수락하면 서로에게 열립니다'}
+              </span>
+            </li>
+          </ul>
+          {illustrated && (
+            <p className="mt-3 text-left text-[11.5px] leading-relaxed text-frost-dim">
+              데모 주민은 실제 사람이 아니어서 사진 대신 일러스트가 표시됩니다. 실제 가입자끼리는 올린 사진이 보입니다.
+            </p>
+          )}
+        </div>
+      </div>
+    </section>
+  )
+}
+
+/* ── 연락처 공개 카드 ───────────────────────────────── */
+function Connected({ match }: { match: MatchDetailType }) {
+  const [copied, setCopied] = useState(false)
+  const copy = async () => {
+    if (!match.partner_contact) return
+    try {
+      await navigator.clipboard.writeText(match.partner_contact)
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 1800)
+    } catch {
+      /* 클립보드 권한이 없으면 무시 */
+    }
+  }
+  return (
+    <section
+      className="relative animate-rise overflow-hidden rounded-[28px] border border-gold/40 p-6 sm:p-8"
+      style={{ background: 'radial-gradient(600px 300px at 20% 0%, rgba(244,193,82,.28), transparent 60%), linear-gradient(135deg,#7c1d1f,#1a2b49 55%,#124a39)' }}
+    >
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:gap-5">
+        <div className="flex shrink-0 -space-x-5">
+          <span className="flex size-20 items-end justify-center overflow-hidden rounded-3xl bg-night-700 ring-4 ring-white/10">
+            <Rudolph style={match.me.style} size={78} />
+          </span>
+          <span className="flex size-20 items-end justify-center overflow-hidden rounded-3xl bg-night-700 ring-4 ring-white/10">
+            <Rudolph style={match.partner.style} size={78} />
+          </span>
+        </div>
+        <div className="min-w-0 sm:flex-1">
+          <p className="label-mono text-gold">Connected · 연락처 교환 완료</p>
+          <h1 className="text-balance-ko mt-2 font-display text-[28px] leading-tight text-snow sm:text-[36px]">
+            메리 크리스마스,
+            <br className="sm:hidden" /> 이제 직접 연락하세요
+          </h1>
+        </div>
+      </div>
+
+      <div className="mt-6 grid gap-3 sm:grid-cols-2">
+        <div className="rounded-2xl bg-paper p-4 text-ink">
+          <p className="text-[12px] font-semibold text-ink-soft">{match.partner.nickname}님의 연락처</p>
+          <p className="mt-1.5 break-all text-lg font-bold">{match.partner_contact}</p>
+          <button type="button" onClick={copy} className="mt-3 inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-nose hover:underline">
+            {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+            {copied ? '복사했습니다' : '복사하기'}
+          </button>
+        </div>
+        <div className="rounded-2xl border border-white/15 bg-white/[0.06] p-4">
+          <p className="text-[12px] font-semibold text-frost">상대에게 공개된 내 연락처</p>
+          <p className="mt-1.5 break-all text-lg font-bold text-snow">{match.my_contact}</p>
+          <p className="mt-3 text-[12.5px] text-frost-dim">먼저 인사를 건네 보세요. 루돌프가 이미 분위기는 만들어 놨습니다.</p>
+        </div>
+      </div>
+    </section>
+  )
+}
+
+/* ── 주인님끼리 채팅 ────────────────────────────────── */
+function OwnerChat({ match, myId }: { match: MatchDetailType; myId: string }) {
+  const qc = useQueryClient()
+  const [text, setText] = useState('')
+  const [partnerTyping, setPartnerTyping] = useState(false)
+  const [error, setError] = useState('')
+  const scroller = useRef<HTMLDivElement>(null)
+
+  const chat = useQuery({
+    queryKey: ['chat', match.id],
+    queryFn: () => api.chat(match.id),
+    initialData: match.chat,
+    refetchInterval: 3500,
+  })
+  const messages: ChatMessage[] = chat.data ?? []
+
+  useEffect(() => {
+    scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: 'smooth' })
+  }, [messages.length, partnerTyping])
+
+  const send = async (e: FormEvent) => {
+    e.preventDefault()
+    const content = text.trim()
+    if (!content) return
+    setText('')
+    setError('')
+    try {
+      qc.setQueryData(['chat', match.id], await api.sendChat(match.id, content))
+      if (match.partner.is_demo) {
+        // 데모 주민은 AI가 주인 역할을 연기해 답장한다
+        setPartnerTyping(true)
+        try {
+          qc.setQueryData(['chat', match.id], await api.demoReply(match.id))
+        } finally {
+          setPartnerTyping(false)
+        }
+      }
+    } catch (err) {
+      setText(content)
+      setError(err instanceof ApiError ? err.message : '메시지를 보내지 못했습니다.')
+    }
+  }
+
+  return (
+    <section className="glass overflow-hidden rounded-[24px]">
+      <header className="flex items-center justify-between gap-3 border-b border-white/10 px-5 py-4">
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="flex size-11 shrink-0 items-end justify-center overflow-hidden rounded-2xl bg-night-700">
+            <Rudolph style={match.partner.style} size={42} glow={false} />
+          </span>
+          <div className="min-w-0">
+            <p className="truncate text-[15px] font-bold text-snow">{match.partner.nickname}님과의 대화</p>
+            <p className="text-[12px] text-frost-dim">여기서부터는 비서 없이, 주인님끼리 직접</p>
+          </div>
+        </div>
+        {match.partner.is_demo && <Pill tone="gold">데모 주민 · AI가 연기 중</Pill>}
+      </header>
+
+      <div ref={scroller} className="h-80 space-y-2.5 overflow-y-auto px-4 py-4 sm:px-5">
+        {messages.length === 0 && (
+          <p className="mx-auto mt-8 max-w-xs text-center text-[13px] leading-relaxed text-frost-dim">
+            루돌프들이 이미 어색함은 다 깨 놨습니다.
+            <br />“안녕하세요, 저희 비서가 실례가 많았죠?” 정도면 충분합니다.
+          </p>
+        )}
+        {messages.map((m) => {
+          const mine = m.sender_id === myId
+          return (
+            <div key={m.id} className={cx('flex animate-rise items-end gap-2', mine && 'flex-row-reverse')}>
+              <p
+                className={cx(
+                  'max-w-[78%] whitespace-pre-wrap rounded-2xl px-3.5 py-2.5 text-[14.5px] leading-relaxed',
+                  mine ? 'rounded-br-md bg-gold text-ink' : 'rounded-bl-md border border-white/10 bg-night-600/80 text-snow',
+                )}
+              >
+                {m.content}
+              </p>
+              <span className="pb-0.5 font-mono text-[10px] text-frost-dim">{formatTime(m.created_at)}</span>
+            </div>
+          )
+        })}
+        {partnerTyping && (
+          <div className="flex animate-rise">
+            <p className="rounded-2xl rounded-bl-md border border-white/10 bg-night-600/80 px-4 py-3 text-snow">
+              <TypingDots />
+            </p>
+          </div>
+        )}
+      </div>
+
+      <form onSubmit={send} className="flex items-center gap-2 border-t border-white/10 bg-night-900/50 p-3">
+        <input
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          placeholder="메시지를 입력하세요"
+          maxLength={500}
+          aria-label="메시지"
+          className="h-11 min-w-0 flex-1 rounded-2xl border border-white/10 bg-night-900/70 px-4 text-[15px] text-snow placeholder:text-frost-dim/70 focus:border-gold/70 focus:outline-none"
+        />
+        <Button type="submit" disabled={!text.trim()} aria-label="보내기" className="w-11 shrink-0 px-0">
+          <Send className="size-4" />
+        </Button>
+      </form>
+      {error && (
+        <div className="px-3 pb-3">
+          <ErrorNote>{error}</ErrorNote>
+        </div>
+      )}
+    </section>
+  )
+}
+
+/* ── 메일 미리보기 ──────────────────────────────────── */
+function MailPreview({ matchRoom, onClose }: { matchRoom: number; onClose: () => void }) {
+  const outbox = useQuery({ queryKey: ['outbox'], queryFn: api.outbox })
+  const room = `ROOM ${String(matchRoom).padStart(2, '0')}`
+  const mail = outbox.data?.find((m) => m.subject.includes(room)) ?? outbox.data?.[0]
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-night-950/80 p-3 backdrop-blur-md sm:p-6" onClick={onClose}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="메일 미리보기"
+        className="flex h-[88dvh] w-full max-w-2xl animate-pop flex-col overflow-hidden rounded-[24px] border border-white/10 bg-night-800"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <header className="flex items-center justify-between gap-3 border-b border-white/10 px-5 py-3.5">
+          <div className="min-w-0">
+            <p className="label-mono text-gold">Mail preview</p>
+            <p className="mt-1 truncate text-[14px] font-semibold text-snow">{mail?.subject ?? '메일'}</p>
+            {mail && <p className="truncate text-[12px] text-frost-dim">받는 사람: {mail.to}</p>}
+          </div>
+          <button type="button" onClick={onClose} aria-label="닫기" className="rounded-full p-2 text-frost hover:bg-white/10">
+            <X className="size-4" />
+          </button>
+        </header>
+        {outbox.isPending ? (
+          <Spinner label="메일을 꺼내 오는 중…" />
+        ) : mail ? (
+          <iframe title="메일 미리보기" srcDoc={mail.html} sandbox="" className="min-h-0 w-full flex-1 bg-white" />
+        ) : (
+          <p className="p-8 text-center text-sm text-frost">보관된 메일이 없습니다.</p>
+        )}
+      </div>
+    </div>
+  )
+}

@@ -1,0 +1,261 @@
+@import 'tailwindcss';
+
+/* ────────────────────────────────────────────────────────────
+   메리대리 디자인 토큰
+   컨셉: "한겨울 밤의 인사팀" — 크리스마스 밤 마을 × 사무적인 비서 보고서
+   ──────────────────────────────────────────────────────────── */
+@theme {
+  --font-display: 'Bagel Fat One', 'Pretendard Variable', Pretendard, sans-serif;
+  --font-sans: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, system-ui,
+    'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
+  --font-serif: 'Gowun Batang', 'Nanum Myeongjo', serif;
+  --font-mono: 'DM Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --color-night-950: #080f1d;
+  --color-night-900: #0c1628;
+  --color-night-800: #121f37;
+  --color-night-700: #1a2b49;
+  --color-night-600: #25395d;
+  --color-night-500: #344c77;
+
+  --color-frost: #a9bcda;
+  --color-frost-dim: #7488a8;
+  --color-snow: #f4efe4;
+  --color-paper: #fffaf0;
+  --color-paper-edge: #eadfc9;
+  --color-ink: #1b2233;
+  --color-ink-soft: #5b6478;
+
+  --color-nose: #e5383b;
+  --color-nose-deep: #c2272a;
+  --color-nose-soft: #ff6b6b;
+  --color-pine: #1f7a5c;
+  --color-pine-deep: #124a39;
+  --color-pine-soft: #5cc8a0;
+  --color-gold: #f4c152;
+  --color-gold-deep: #d99a1c;
+
+  --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.06) inset, 0 18px 40px -18px rgba(0, 0, 0, 0.65);
+  --shadow-paper: 0 2px 0 #eadfc9, 0 24px 48px -20px rgba(0, 0, 0, 0.55);
+  --shadow-glow-nose: 0 0 0 1px rgba(229, 56, 59, 0.5), 0 10px 30px -8px rgba(229, 56, 59, 0.65);
+
+  --animate-twinkle: twinkle 3.2s ease-in-out infinite;
+  --animate-float: float 5s ease-in-out infinite;
+  --animate-hop: hop 0.42s ease-in-out infinite;
+  --animate-nose: nose-pulse 2.4s ease-in-out infinite;
+  --animate-pop: pop 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+  --animate-rise: rise 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-stamp: stamp 0.55s cubic-bezier(0.2, 1.6, 0.3, 1) both;
+  --animate-bulb: bulb 2.4s ease-in-out infinite;
+  --animate-blink: blink 4.6s infinite;
+  --animate-dot: dot 1.2s ease-in-out infinite;
+  --animate-sway: sway 6s ease-in-out infinite;
+}
+
+@keyframes twinkle {
+  0%, 100% { opacity: 0.25; transform: scale(0.8); }
+  50% { opacity: 1; transform: scale(1.15); }
+}
+@keyframes float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-10px); }
+}
+@keyframes hop {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  50% { transform: translateY(-7px) rotate(-2deg); }
+}
+@keyframes nose-pulse {
+  0%, 100% { opacity: 0.35; transform: scale(0.92); }
+  50% { opacity: 0.85; transform: scale(1.12); }
+}
+@keyframes pop {
+  from { opacity: 0; transform: scale(0.6) translateY(8px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+@keyframes rise {
+  from { opacity: 0; transform: translateY(18px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes stamp {
+  0% { opacity: 0; transform: scale(2.6) rotate(-24deg); }
+  60% { opacity: 1; transform: scale(0.92) rotate(-11deg); }
+  100% { opacity: 1; transform: scale(1) rotate(-12deg); }
+}
+@keyframes bulb {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 1; }
+}
+@keyframes blink {
+  0%, 44%, 48%, 100% { transform: scaleY(1); }
+  46% { transform: scaleY(0.08); }
+}
+@keyframes dot {
+  0%, 80%, 100% { transform: translateY(0); opacity: 0.35; }
+  40% { transform: translateY(-4px); opacity: 1; }
+}
+@keyframes sway {
+  0%, 100% { transform: rotate(-2.5deg); }
+  50% { transform: rotate(2.5deg); }
+}
+@keyframes leg-a {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-5px); }
+}
+@keyframes leg-b {
+  0%, 100% { transform: translateY(-5px); }
+  50% { transform: translateY(0); }
+}
+@keyframes aurora {
+  0%, 100% { transform: translateX(-4%) skewX(-8deg); opacity: 0.5; }
+  50% { transform: translateX(4%) skewX(-2deg); opacity: 0.85; }
+}
+@keyframes confetti-fall {
+  0% { transform: translate3d(0, -10vh, 0) rotate(0deg); opacity: 1; }
+  100% { transform: translate3d(var(--dx, 0), 105vh, 0) rotate(720deg); opacity: 0.9; }
+}
+@keyframes shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+
+/* ── base ───────────────────────────────────────────── */
+html {
+  background: var(--color-night-950);
+  color-scheme: dark;
+  -webkit-text-size-adjust: 100%;
+}
+body {
+  margin: 0;
+  min-height: 100dvh;
+  font-family: var(--font-sans);
+  color: var(--color-snow);
+  background:
+    radial-gradient(1200px 600px at 85% -10%, rgba(52, 76, 119, 0.55), transparent 60%),
+    radial-gradient(900px 500px at 0% 0%, rgba(31, 122, 92, 0.16), transparent 60%),
+    linear-gradient(180deg, #0a1222 0%, #0c1628 45%, #0a1222 100%);
+  background-attachment: fixed;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+::selection {
+  background: var(--color-nose);
+  color: #fff;
+}
+/* 버튼 글꼴은 Tailwind preflight(base 레이어)가 이미 inherit로 맞춘다.
+   여기서 레이어 밖에 font: inherit 를 다시 쓰면 버튼에 직접 준 글자 크기·굵기 유틸리티를 덮어쓴다. */
+button {
+  cursor: pointer;
+}
+button:disabled {
+  cursor: not-allowed;
+}
+/* 입력창은 레이어 밖에 두어 부모 글자 크기를 그대로 따른다 (모바일에서 16px 미만이면 iOS가 화면을 확대한다) */
+input,
+textarea,
+select {
+  font: inherit;
+}
+:focus-visible {
+  outline: 2px solid var(--color-gold);
+  outline-offset: 3px;
+  border-radius: 8px;
+}
+
+/* 스크롤바 */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(169, 188, 218, 0.28) transparent;
+}
+
+/* ── 재사용 표면 ─────────────────────────────────────── */
+@utility glass {
+  background: linear-gradient(180deg, rgba(37, 57, 93, 0.5), rgba(18, 31, 55, 0.72));
+  border: 1px solid rgba(169, 188, 218, 0.14);
+  box-shadow: var(--shadow-card);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+@utility paper {
+  color: var(--color-ink);
+  background:
+    repeating-linear-gradient(180deg, transparent 0 31px, rgba(27, 34, 51, 0.045) 31px 32px),
+    linear-gradient(180deg, #fffdf7, var(--color-paper));
+  border: 1px solid var(--color-paper-edge);
+  box-shadow: var(--shadow-paper);
+}
+@utility paper-plain {
+  color: var(--color-ink);
+  background: linear-gradient(180deg, #fffdf7, var(--color-paper));
+  border: 1px solid var(--color-paper-edge);
+  box-shadow: var(--shadow-paper);
+}
+@utility label-mono {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+@utility text-balance-ko {
+  text-wrap: balance;
+  word-break: keep-all;
+}
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+/* 도장 */
+.stamp {
+  font-family: var(--font-serif);
+  font-weight: 700;
+  color: var(--color-nose);
+  border: 4px double var(--color-nose);
+  border-radius: 9999px;
+  mix-blend-mode: multiply;
+  transform: rotate(-12deg);
+  box-shadow: inset 0 0 0 2px rgba(229, 56, 59, 0.12);
+  background:
+    radial-gradient(circle at 30% 30%, rgba(229, 56, 59, 0.1), transparent 55%),
+    radial-gradient(circle at 70% 75%, rgba(229, 56, 59, 0.08), transparent 50%);
+}
+.stamp--gray {
+  color: #7a8194;
+  border-color: #7a8194;
+  box-shadow: none;
+  background: none;
+}
+
+/* 로딩 스켈레톤 */
+.skeleton {
+  background: linear-gradient(
+    90deg,
+    rgba(169, 188, 218, 0.08) 25%,
+    rgba(169, 188, 218, 0.18) 37%,
+    rgba(169, 188, 218, 0.08) 63%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.6s linear infinite;
+  border-radius: 12px;
+}
+
+/* 루돌프 다리 */
+.leg-a { animation: leg-a 0.42s ease-in-out infinite; }
+.leg-b { animation: leg-b 0.42s ease-in-out infinite; }
+.is-idle .leg-a,
+.is-idle .leg-b { animation: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
