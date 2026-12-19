@@ -115,7 +115,7 @@ export default function MatchDetail() {
             <p className="text-[14px] leading-relaxed text-ink">
               <b>{match.me.nickname} 주인님, 결재 부탁드립니다.</b>
               <br />
-              수락해도 상대가 수락하기 전까지 연락처는 공개되지 않습니다.
+              두 분이 모두 수락해야 연락처와 대화가 열립니다. 한쪽만 수락해서는 공개되지 않습니다.
             </p>
             <div className="flex items-center gap-2.5">
               <Button variant="danger" onClick={() => decide.mutate('declined')} disabled={decide.isPending} icon={<X className="size-4" />}>
@@ -134,7 +134,11 @@ export default function MatchDetail() {
               </span>
               {match.partner.nickname}님의 결재를 기다리는 중입니다
             </span>
-            <span className="text-ink-soft">수락하시면 바로 연락처가 열립니다.</span>
+            <span className="text-ink-soft">
+              {match.partner.is_demo
+                ? '데모 주민은 AI가 주인 대신 보고서를 읽고 결재합니다. 잠시만 기다려 주세요.'
+                : '상대도 수락해야 연락처와 대화가 열립니다.'}
+            </span>
           </div>
         )}
         {decide.isError && (
@@ -193,7 +197,7 @@ export default function MatchDetail() {
       </section>
 
       {/* ── 주인님 채팅 ──────────────────────────────── */}
-      {!declined && <OwnerChat match={match} myId={me.id} />}
+      {connected ? <OwnerChat match={match} myId={me.id} /> : !declined && <ChatLocked nickname={match.partner.nickname} />}
 
       {mailOpen && <MailPreview matchRoom={match.room_no} onClose={() => setMailOpen(false)} />}
     </div>
@@ -248,7 +252,7 @@ function PartnerCard({ match }: { match: MatchDetailType }) {
             <li className="flex items-start gap-2.5 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-frost">
               {connected ? <LockOpen className="mt-0.5 size-4 shrink-0 text-pine-soft" /> : <Lock className="mt-0.5 size-4 shrink-0 text-gold" />}
               <span>
-                <b className="font-semibold text-snow">{connected ? '연락처 공개됨' : '연락처는 아직 잠겨 있습니다'}</b> ·{' '}
+                <b className="font-semibold text-snow">{connected ? '연락처 공개됨' : '연락처와 대화는 아직 잠겨 있습니다'}</b> ·{' '}
                 {connected ? '위 카드에서 확인하세요' : '두 분이 모두 수락하면 서로에게 열립니다'}
               </span>
             </li>
@@ -320,6 +324,23 @@ function Connected({ match }: { match: MatchDetailType }) {
 }
 
 /* ── 주인님끼리 채팅 ────────────────────────────────── */
+/* ── 수락 전: 주인끼리의 대화는 연락처와 함께 잠겨 있다 ─────────── */
+function ChatLocked({ nickname }: { nickname: string }) {
+  return (
+    <section className="glass flex items-center gap-4 rounded-[24px] px-5 py-5">
+      <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-night-700 text-gold">
+        <Lock className="size-5" />
+      </span>
+      <div className="min-w-0">
+        <p className="text-[15px] font-bold text-snow">{nickname}님과의 대화는 아직 잠겨 있습니다</p>
+        <p className="mt-0.5 text-[13px] leading-relaxed text-frost-dim">
+          두 분이 모두 수락하면 연락처와 함께 여기에 대화창이 열립니다.
+        </p>
+      </div>
+    </section>
+  )
+}
+
 function OwnerChat({ match, myId }: { match: MatchDetailType; myId: string }) {
   const qc = useQueryClient()
   const [text, setText] = useState('')

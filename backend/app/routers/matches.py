@@ -92,11 +92,14 @@ def decide(match_id: str, body: DecisionIn, user: User = Depends(current_user), 
 
 
 # ── 주인끼리의 채팅 ─────────────────────────────────────────────────────────
+# 직접 대화는 연락처와 같은 문 뒤에 있다: 두 주인이 모두 수락해 connected가 된 뒤에만 열린다.
 
 
 @router.get("/{match_id}/chat")
 def get_chat(match_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
     match = _my_match(db, match_id, user)
+    if match.status != "connected":
+        return []
     return chat_list(db, match.id)
 
 
@@ -105,6 +108,8 @@ def post_chat(match_id: str, body: ChatIn, user: User = Depends(current_user), d
     match = _my_match(db, match_id, user)
     if match.status == "declined":
         raise HTTPException(status_code=403, detail="종료된 매칭에서는 메시지를 보낼 수 없습니다.")
+    if match.status != "connected":
+        raise HTTPException(status_code=403, detail="두 분이 모두 수락한 뒤에 대화할 수 있습니다.")
     content = body.content.strip()
     if not content:
         raise HTTPException(status_code=422, detail="메시지를 입력해 주세요.")
@@ -129,8 +134,10 @@ def demo_reply(match_id: str, user: User = Depends(current_user), db: Session = 
             .limit(1)
         ).scalar_one_or_none()
 
+    if match.status != "connected":
+        return []
     last = last_message()
-    if not partner_user.is_demo or match.status == "declined" or last is None or last.sender_id != user.id:
+    if not partner_user.is_demo or last is None or last.sender_id != user.id:
         return chat_list(db, match.id)
 
     history = [{"sender_id": m["sender_id"], "content": m["content"]} for m in chat_list(db, match.id)]

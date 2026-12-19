@@ -234,6 +234,7 @@ def match_out(
         "score": int(meeting.score or 0) if meeting else 0,
         "plan": meeting.plan if meeting else None,
         "headline": str((my_verdict or {}).get("headline", "")),
+        # 연락처는 양쪽 주인이 모두 수락해 connected가 된 뒤에만 내보낸다.
         "partner_contact": (partner_user.contact or "연락처 미등록") if connected else None,
         "my_contact": me_user.contact or "",
         # 사진은 매칭 화면에서만, 매칭이 살아 있는 동안(pending·connected)만 당사자에게 공개한다.
@@ -250,7 +251,8 @@ def match_detail_out(db: Session, match: Match, me: User) -> dict[str, Any]:
     pairs = load_pairs(db, [match.a_user_id, match.b_user_id])
     out = match_out(db, match, me, meeting=meeting, pairs=pairs)
     out["meeting"] = meeting_out(db, meeting, me.id, with_messages=True, pairs=pairs, match_id=match.id)
-    out["chat"] = chat_list(db, match.id)
+    # 주인끼리의 대화는 연락처와 함께, 양쪽이 수락한 뒤에만 내보낸다.
+    out["chat"] = chat_list(db, match.id) if match.status == "connected" else []
     mail = db.execute(
         select(Outbox)
         .where(Outbox.match_id == match.id, Outbox.user_id == me.id)

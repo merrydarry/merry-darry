@@ -132,6 +132,9 @@ class Match(Base):
     b_user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="CASCADE"), index=True)
     a_decision: Mapped[str] = mapped_column(String(10), default="pending")
     b_decision: Mapped[str] = mapped_column(String(10), default="pending")
+    # 각자 결재한 시각. 데모 주민은 실제 주인이 수락한 시각을 기준으로 조금 뒤에 답한다.
+    a_decided_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    b_decided_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     status: Mapped[str] = mapped_column(String(10), default="pending")  # pending | connected | declined
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     connected_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)

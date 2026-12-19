@@ -18,7 +18,8 @@ from .cards import Owner, owner_card
 
 log = logging.getLogger("merrydarry.matching")
 
-DEMO_ACCEPT_DELAY = timedelta(seconds=6)
+# 실제 주인이 수락한 뒤, 데모 주민이 답하기까지 걸리는 시간. 데모 주민이 먼저 결재하는 일은 없다.
+DEMO_ACCEPT_DELAY = timedelta(seconds=5)
 OPENING_QUERY = "주인님 소개, 직업과 취미, 크리스마스에 하고 싶은 것"
 
 
@@ -290,32 +291,70 @@ def _resolve(db: Session, match: Match) -> None:
         notify.match_resolved(db, match)
 
 
+def _lock(db: Session, match: Match) -> None:
+    """결재는 행을 잠그고 최신 값으로 다시 읽은 뒤에 한다.
+
+    두 주인이 같은 순간에 수락하거나 결재와 조회가 겹쳐도, 서로의 결과를 못 보고 덮어쓰는 일이 없게 한다.
+    잠금은 호출한 쪽의 commit/rollback으로 풀린다.
+    """
+    # 결과를 실제로 읽어야(scalar_one) 세션에 있던 match 객체가 최신 값으로 덮인다.
+    db.execute(
+        select(Match).where(Match.id == match.id).with_for_update().execution_options(populate_existing=True)
+    ).scalar_one()
+
+
 def apply_decision(db: Session, match: Match, user_id: str, decision: str) -> None:
+    """주인 본인의 결재만 기록한다. 연락처는 양쪽이 모두 수락했을 때(_resolve)만 열린다."""
+    _lock(db, match)
     if match.status != "pending":
         return  # 이미 성사/종료된 건은 되돌리지 않는다
     if match.a_user_id == user_id:
-        match.a_decision = decision
+        match.a_decision, match.a_decided_at = decision, utcnow()
     elif match.b_user_id == user_id:
-        match.b_decision = decision
+        match.b_decision, match.b_decided_at = decision, utcnow()
     _resolve(db, match)
     db.flush()
 
 
-def settle_demo(db: Session, match: Match, pairs: Optional[dict[str, Any]] = None) -> None:
-    """데모 주민은 매칭 6초 뒤부터, 조회되는 시점에 자동으로 수락한다 (서버리스라 lazy하게 처리)."""
-    if match.status != "pending":
-        return
-    created = match.created_at
-    if created is None or utcnow() - created < DEMO_ACCEPT_DELAY:
-        return
+def settle_demo(db: Session, match: Match) -> None:
+    """데모 주민의 결재 (서버리스라 매칭이 조회되는 시점에 lazy하게 처리).
+
+    데모 주민은 먼저 결재하지 않는다. 실제 주인이 보고서를 보고 **수락한 뒤** DEMO_ACCEPT_DELAY가 지나야 수락한다.
+    실제 주인이 아직 결재하지 않았으면 아무 일도 하지 않고, 실사용자끼리의 매칭에는 관여하지 않는다.
+    """
+    if match.status != "pending" or match.a_decision == match.b_decision:
+        return  # 끝난 건이거나, 아직 아무도 결재하지 않았다
     users = {
         u.id: u for u in db.execute(select(User).where(User.id.in_([match.a_user_id, match.b_user_id]))).scalars()
     }
-    changed = False
-    if users[match.a_user_id].is_demo and match.a_decision == "pending":
-        match.a_decision, changed = "accepted", True
-    if users[match.b_user_id].is_demo and match.b_decision == "pending":
-        match.b_decision, changed = "accepted", True
-    if changed:
+    a_demo, b_demo = users[match.a_user_id].is_demo, users[match.b_user_id].is_demo
+    if a_demo == b_demo:
+        return  # 실사용자끼리는 각자 직접 결재한다
+
+    def todo() -> str:
+        demo, owner, owner_at = (
+            (match.a_decision, match.b_decision, match.b_decided_at)
+            if a_demo
+            else (match.b_decision, match.a_decision, match.a_decided_at)
+        )
+        if match.status != "pending":
+            return ""
+        if demo == "accepted" and owner == "pending":
+            return "reset"  # 예전 방식(매칭 직후 자동 수락)으로 남은 기록: 주인의 결재를 기다리는 상태로 되돌린다
+        if demo == "pending" and owner == "accepted" and (owner_at is None or utcnow() - owner_at >= DEMO_ACCEPT_DELAY):
+            return "accept"
+        return ""
+
+    if not todo():
+        return
+    _lock(db, match)
+    action = todo()  # 잠근 뒤의 최신 값으로 다시 판단
+    decision, decided_at = ("accepted", utcnow()) if action == "accept" else ("pending", None)
+    if action:
+        if a_demo:
+            match.a_decision, match.a_decided_at = decision, decided_at
+        else:
+            match.b_decision, match.b_decided_at = decision, decided_at
+    if action == "accept":
         _resolve(db, match)
-        db.commit()
+    db.commit()
