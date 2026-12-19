@@ -15,7 +15,7 @@ function DialogOverlay({ className, ...props }) {
   return (
     <DialogPrimitive.Overlay
       data-slot="dialog-overlay"
-      className={cn("fade-in fixed inset-0 z-50 bg-navy/40 backdrop-blur-[2px]", className)}
+      className={cn("fade-in fixed inset-0 z-50 bg-[rgba(25,31,40,0.48)]", className)}
       {...props}
     />
   );
@@ -27,14 +27,14 @@ function DialogContent({ className, children, showClose = true, ...props }) {
       <DialogPrimitive.Content
         data-slot="dialog-content"
         className={cn(
-          "dialog-in fixed top-1/2 left-1/2 z-50 grid max-h-[88dvh] w-[calc(100%-32px)] max-w-lg -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto rounded-3xl bg-card p-6 shadow-[0_24px_64px_-16px_rgba(27,34,51,0.35)] outline-none",
+          "dialog-in fixed top-1/2 left-1/2 z-50 grid max-h-[88dvh] w-[calc(100%-32px)] max-w-lg -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto rounded-2xl bg-surface p-6 shadow-[0_24px_56px_-20px_rgba(25,31,40,0.32)] outline-none",
           className
         )}
         {...props}
       >
         {children}
         {showClose && (
-          <DialogPrimitive.Close className="absolute top-4 right-4 grid size-10 place-items-center rounded-full text-muted-foreground transition hover:bg-secondary hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none">
+          <DialogPrimitive.Close className="absolute top-4 right-4 grid size-10 place-items-center rounded-[10px] text-muted-foreground transition hover:bg-muted hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none">
             <XIcon className="size-5" />
             <span className="sr-only">닫기</span>
           </DialogPrimitive.Close>

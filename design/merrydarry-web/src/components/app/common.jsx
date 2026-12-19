@@ -45,13 +45,25 @@ export function TypingDots({ className }) {
 
 export function PageHeader({ eyebrow, title, desc, action }) {
   return (
-    <div className="flex flex-col gap-4 pt-8 pb-2 md:flex-row md:items-end md:justify-between md:pt-12">
-      <div className="flex max-w-[680px] flex-col gap-3">
-        {eyebrow && <span className="text-sm font-semibold text-[#c8282b]">{eyebrow}</span>}
-        <h1 className="text-[28px] leading-[1.35] font-semibold md:text-[36px]">{title}</h1>
-        {desc && <p className="text-base leading-relaxed text-muted-foreground">{desc}</p>}
+    <div className="flex flex-col gap-4 pt-8 md:flex-row md:items-end md:justify-between md:pt-12">
+      <div className="flex max-w-[680px] flex-col gap-2">
+        {eyebrow && <span className="text-[13px] font-semibold text-brand-ink">{eyebrow}</span>}
+        <h1 className="text-[28px] font-semibold md:text-[32px]">{title}</h1>
+        {desc && <p className="text-[15px] leading-relaxed text-muted-foreground md:text-base">{desc}</p>}
       </div>
       {action}
+    </div>
+  );
+}
+
+/* 빈 상태: 무엇인지 + 왜 비었는지 + 어떻게 시작하는지 */
+export function EmptyState({ icon, title, desc, action, className }) {
+  return (
+    <div className={cn("flex flex-col items-center gap-3 rounded-2xl border border-dashed border-border bg-surface px-6 py-14 text-center", className)}>
+      {icon && <Img name={icon} className="idle mb-1 size-20" />}
+      <p className="text-[16px] font-semibold">{title}</p>
+      {desc && <p className="max-w-[420px] text-[14px] leading-relaxed text-muted-foreground">{desc}</p>}
+      {action && <div className="mt-2">{action}</div>}
     </div>
   );
 }

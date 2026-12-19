@@ -2,13 +2,15 @@ import { cva } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 const alertVariants = cva(
-  "relative w-full rounded-xl border px-4 py-3 text-sm grid has-[>svg]:grid-cols-[calc(var(--spacing)*4)_1fr] has-[>img]:grid-cols-[calc(var(--spacing)*5)_1fr] grid-cols-[0_1fr] has-[>svg]:gap-x-3 has-[>img]:gap-x-3 [&>img]:size-5 gap-y-0.5 items-start [&>svg]:size-4 [&>svg]:translate-y-0.5 [&>svg]:text-current",
+  "relative w-full rounded-xl border px-4 py-3.5 text-sm grid has-[>svg]:grid-cols-[calc(var(--spacing)*4)_1fr] has-[>img]:grid-cols-[calc(var(--spacing)*5)_1fr] grid-cols-[0_1fr] has-[>svg]:gap-x-3 has-[>img]:gap-x-3 [&>img]:size-5 gap-y-0.5 items-start [&>svg]:size-4 [&>svg]:translate-y-0.5 [&>svg]:text-current",
   {
     variants: {
       variant: {
-        default: "bg-card text-card-foreground",
-        gold: "border-transparent bg-gold/20 text-[#6b4a0e]",
-        mint: "border-transparent bg-mint/15 text-[#1a6a4c]",
+        default: "border-border bg-surface text-foreground",
+        info: "border-transparent bg-muted text-foreground",
+        warning: "border-transparent bg-warning-tint text-[#5c3d00]",
+        success: "border-transparent bg-success-tint text-[#0b5a40]",
+        error: "border-transparent bg-destructive-tint text-destructive",
       },
     },
     defaultVariants: { variant: "default" },

@@ -12,8 +12,9 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
-import { Img, PageHeader } from "@/components/app/common";
-import { CATEGORIES, KEYWORDS, MEETUPS, CAT_ICON, ME } from "@/data";
+import { Img, PageHeader, EmptyState } from "@/components/app/common";
+import { CATEGORIES, KEYWORDS, MEETUPS, CAT_ICON, recommend } from "@/data";
+import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 
 function Chip({ selected, onClick, children }) {
@@ -23,8 +24,8 @@ function Chip({ selected, onClick, children }) {
       aria-pressed={selected}
       onClick={onClick}
       className={cn(
-        "press h-10 rounded-full border px-4 text-sm font-semibold transition",
-        selected ? "border-primary bg-accent text-accent-foreground" : "border-border bg-card text-muted-foreground hover:text-foreground"
+        "press h-10 rounded-[10px] border px-3.5 text-[14px] font-semibold transition-colors focus-visible:ring-[3px] focus-visible:ring-ring/30 focus-visible:outline-none",
+        selected ? "border-foreground bg-foreground text-white" : "border-input bg-surface text-foreground hover:bg-muted"
       )}
     >
       {children}
@@ -48,6 +49,7 @@ function HostDialog({ open, onOpenChange, onCreate }) {
   const [f, setF] = useState(empty);
   const [custom, setCustom] = useState("");
   const [tried, setTried] = useState(false);
+  const [posting, setPosting] = useState(false);
   const set = (k, v) => setF((p) => ({ ...p, [k]: v }));
   const toggleKw = (k) =>
     setF((p) => ({ ...p, keywords: p.keywords.includes(k) ? p.keywords.filter((x) => x !== k) : p.keywords.length >= 6 ? p.keywords : [...p.keywords, k] }));
@@ -57,10 +59,14 @@ function HostDialog({ open, onOpenChange, onCreate }) {
     e.preventDefault();
     setTried(true);
     if (missing.length) return;
-    onCreate(f);
-    setF(empty);
-    setTried(false);
-    onOpenChange(false);
+    setPosting(true);
+    setTimeout(() => {
+      onCreate(f);
+      setF(empty);
+      setTried(false);
+      setPosting(false);
+      onOpenChange(false);
+    }, 600);
   };
 
   const req = (k) => tried && !f[k];
@@ -68,11 +74,11 @@ function HostDialog({ open, onOpenChange, onCreate }) {
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-xl">
         <DialogHeader>
-          <span className="text-xs font-semibold text-[#c8282b]">HOST · 모임 공고</span>
+          <span className="text-[13px] font-semibold text-brand-ink">모임 공고</span>
           <DialogTitle>모임 개최하기</DialogTitle>
           <DialogDescription>게시하면 루돌프들이 관심 있을 주인님께 알림으로 제안합니다.</DialogDescription>
         </DialogHeader>
-        <Button type="button" variant="secondary" size="sm" className="press w-fit" onClick={() => setF(EXAMPLE)}>
+        <Button type="button" variant="secondary" size="sm" className="w-fit" onClick={() => setF(EXAMPLE)}>
           예시로 채우기
         </Button>
         <form onSubmit={submit} className="flex flex-col gap-5" noValidate>
@@ -111,7 +117,7 @@ function HostDialog({ open, onOpenChange, onCreate }) {
           </div>
           <fieldset className="flex flex-col gap-2">
             <legend className="mb-1 text-sm font-semibold">키워드</legend>
-            <p className="mb-1 text-[13px] text-muted-foreground">루돌프가 관심사와 맞춰 보는 단서 · {f.keywords.length} / 6</p>
+            <p className="mb-1 text-[13px] text-muted-foreground">루돌프가 관심사와 맞춰 보는 단서 ({f.keywords.length}/6)</p>
             <div className="flex flex-wrap gap-2">
               {[...KEYWORDS, ...f.keywords.filter((k) => !KEYWORDS.includes(k))].map((k) => (
                 <Chip key={k} selected={f.keywords.includes(k)} onClick={() => toggleKw(k)}>{k}</Chip>
@@ -122,7 +128,7 @@ function HostDialog({ open, onOpenChange, onCreate }) {
               <Button
                 type="button"
                 variant="outline"
-                className="press h-10 shrink-0"
+                className="h-10 shrink-0"
                 onClick={() => { const v = custom.trim(); if (v && !f.keywords.includes(v)) toggleKw(v); setCustom(""); }}
               >
                 추가
@@ -130,13 +136,13 @@ function HostDialog({ open, onOpenChange, onCreate }) {
             </div>
           </fieldset>
           {tried && missing.length > 0 && (
-            <p role="alert" className="rounded-xl bg-accent px-4 py-3 text-sm text-accent-foreground">
+            <p role="alert" className="rounded-[10px] bg-destructive-tint px-4 py-3 text-[14px] text-destructive">
               모임 이름, 소개, 날짜, 시간, 장소를 채워야 게시할 수 있습니다.
             </p>
           )}
           <p className="text-[13px] text-muted-foreground">호스트는 자동으로 참여자가 됩니다.</p>
           <DialogFooter>
-            <Button type="submit" size="lg" className="press w-full sm:w-auto">게시하기</Button>
+            <Button type="submit" size="lg" loading={posting} className="w-full sm:w-auto">게시하기</Button>
           </DialogFooter>
         </form>
       </DialogContent>
@@ -144,19 +150,19 @@ function HostDialog({ open, onOpenChange, onCreate }) {
   );
 }
 
-function MeetupDetail({ m, onClose, onToggle }) {
+function MeetupDetail({ m, onClose, onToggle, me }) {
   return (
     <Sheet open={!!m} onOpenChange={(o) => !o && onClose()}>
       <SheetContent>
         {m && (
           <>
-            <div className="grid h-40 shrink-0 place-items-center rounded-2xl bg-secondary/60">
+            <div className="grid h-40 shrink-0 place-items-center rounded-2xl bg-cream">
               <Img name={CAT_ICON[m.cat]} className="size-28" />
             </div>
             <SheetHeader>
               <div className="flex gap-1.5">
-                <Badge variant="secondary">{m.cat}</Badge>
-                <Badge variant="mint">모집 중</Badge>
+                <Badge>{m.cat}</Badge>
+                <Badge variant="success">모집 중</Badge>
               </div>
               <SheetTitle className="text-2xl">{m.title}</SheetTitle>
               <SheetDescription className="flex flex-col gap-1">
@@ -165,12 +171,12 @@ function MeetupDetail({ m, onClose, onToggle }) {
                 <span className="flex items-center gap-1.5"><Users className="size-4" />{m.count} / {m.cap}명</span>
               </SheetDescription>
             </SheetHeader>
-            {m.note && (
-              <div className="flex flex-col gap-2 rounded-2xl bg-accent/70 p-4">
-                <span className="flex items-center gap-1.5 text-[13px] font-semibold text-accent-foreground">
-                  <Sparkles className="size-4" />내 루돌프의 제안 · 관심사 일치 {m.score}점
+            {m.rec && (
+              <div className="flex flex-col gap-2 rounded-xl bg-brand-tint p-4">
+                <span className="flex items-center gap-1.5 text-[13px] font-semibold text-brand-ink">
+                  <Sparkles className="size-4" />내 루돌프의 제안, 관심사 일치 {m.rec.score}점
                 </span>
-                <p className="text-sm leading-relaxed">{m.note}</p>
+                <p className="text-[14px] leading-relaxed">주인님 관심사({m.rec.hit.join(", ")})와 맞는 모임입니다. {m.tip}</p>
               </div>
             )}
             <p className="text-[15px] leading-relaxed">{m.desc}</p>
@@ -181,31 +187,33 @@ function MeetupDetail({ m, onClose, onToggle }) {
             <div className="flex flex-col gap-2">
               <span className="text-sm font-semibold">호스트</span>
               <div className="flex items-center gap-3">
-                <div className="grid size-11 place-items-center rounded-full bg-secondary"><Img name="r-beanie" className="size-9" /></div>
+                <div className="grid size-11 place-items-center rounded-full bg-cream"><Img name="r-beanie" className="size-9" /></div>
                 <div>
-                  <div className="text-sm font-semibold">{m.host.name} · {m.host.role}</div>
+                  <div className="text-sm font-semibold">{m.host.name} ({m.host.role})</div>
                   <div className="text-[13px] text-muted-foreground">{m.host.job}</div>
                 </div>
               </div>
             </div>
             <div className="flex flex-col gap-2">
-              <span className="text-sm font-semibold">참여자 · {m.count}명</span>
+              <span className="text-sm font-semibold">참여자 {m.count}명</span>
               <div className="flex flex-wrap gap-2">
                 {m.members.map((name) => (
-                  <span key={name} className={cn("rounded-full px-3 py-1.5 text-[13px] font-semibold", name === "사이나" ? "bg-accent text-accent-foreground" : "bg-secondary")}>
+                  <span key={name} className={cn("rounded-[8px] px-2.5 py-1 text-[13px] font-semibold", name === me ? "bg-brand-tint text-brand-ink" : "bg-muted")}>
                     {name}
                   </span>
                 ))}
               </div>
             </div>
-            <div className="sticky bottom-0 -mx-6 mt-auto flex flex-col gap-2 border-t border-border bg-card px-6 pt-4">
-              {m.joined ? (
+            <div className="sticky bottom-0 -mx-6 mt-auto flex flex-col gap-2 border-t border-border bg-surface px-6 pt-4">
+              {m.hostId ? (
+                <p className="py-2 text-center text-[14px] text-muted-foreground">주인님이 개최한 모임입니다. 호스트는 자동으로 참여자가 됩니다.</p>
+              ) : m.joined ? (
                 <>
-                  <p className="text-center text-sm font-semibold text-[#1f7a58]">참여 신청 완료</p>
-                  <Button variant="outline" size="lg" className="press" onClick={() => onToggle(m)}>참여 취소하기</Button>
+                  <p className="text-center text-[14px] font-semibold text-success">참여 신청 완료</p>
+                  <Button variant="outline" size="lg" onClick={() => onToggle(m)}>참여 취소하기</Button>
                 </>
               ) : (
-                <Button size="lg" className="press" disabled={m.count >= m.cap} onClick={() => onToggle(m)}>
+                <Button size="lg" disabled={m.count >= m.cap} onClick={() => onToggle(m)}>
                   {m.count >= m.cap ? "정원이 찼습니다" : "참여 신청하기"}
                 </Button>
               )}
@@ -218,24 +226,26 @@ function MeetupDetail({ m, onClose, onToggle }) {
 }
 
 export default function CommunityPage() {
-  const [items, setItems] = useState(MEETUPS);
+  const { user, update } = useAuth();
   const [tab, setTab] = useState("all");
   const [hostOpen, setHostOpen] = useState(false);
   const [params, setParams] = useSearchParams();
-  const selected = items.find((m) => m.id === params.get("event")) || null;
+  const me = user.nickname;
 
-  const counts = {
-    all: items.length,
-    rec: items.filter((m) => m.recommended).length,
-    mine: items.filter((m) => m.joined).length,
-  };
-  const list = useMemo(
-    () => items.filter((m) => (tab === "rec" ? m.recommended : tab === "mine" ? m.joined : true)),
-    [items, tab]
-  );
+  const items = useMemo(() => {
+    const all = [...user.state.hosted, ...MEETUPS];
+    return all.map((m) => {
+      const joined = user.state.joined.includes(m.id) || m.hostId === user.id;
+      return { ...m, joined, count: m.count + (joined && m.hostId !== user.id ? 1 : 0), members: joined && m.hostId !== user.id ? [...m.members, me] : m.members, rec: m.interests ? recommend(m, user) : null };
+    });
+  }, [user, me]);
+  const selected = items.find((m) => m.id === params.get("event")) || null;
+  const counts = { all: items.length, rec: items.filter((m) => m.rec).length, mine: items.filter((m) => m.joined).length };
+  const list = items.filter((m) => (tab === "rec" ? m.rec : tab === "mine" ? m.joined : true));
 
   const toggle = (m) => {
-    setItems((prev) => prev.map((x) => (x.id === m.id ? { ...x, joined: !x.joined, count: x.count + (x.joined ? -1 : 1), members: x.joined ? x.members.filter((n) => n !== "사이나") : [...x.members, "사이나"] } : x)));
+    if (m.hostId === user.id) return;
+    update((u) => ({ ...u, state: { ...u.state, joined: m.joined ? u.state.joined.filter((x) => x !== m.id) : [...u.state.joined, m.id] } }));
     toast(m.joined ? "참여를 취소했습니다" : "참여 신청을 마쳤습니다", { description: m.title });
   };
 
@@ -243,11 +253,11 @@ export default function CommunityPage() {
     const [, mm, dd] = f.date.split("-");
     const day = ["일", "월", "화", "수", "목", "금", "토"][new Date(f.date).getDay()];
     const m = {
-      id: `new-${Date.now()}`, cat: f.cat || "기타", title: f.title, desc: f.desc, joined: true,
+      id: `h_${Date.now()}`, hostId: user.id, cat: f.cat || "기타", title: f.title, desc: f.desc,
       date: `${Number(mm)}/${Number(dd)}(${day}) ${f.time}`, place: f.place, count: 1, cap: Number(f.cap) || 6,
-      tags: f.keywords.length ? f.keywords : [f.cat || "모임"], host: { name: `${ME.owner}님`, role: "호스트", job: `${ME.job} · ${ME.city}` }, members: ["사이나"],
+      tags: f.keywords.length ? f.keywords : [f.cat || "모임"], host: { name: `${me}님`, role: "호스트", job: [user.job, user.city].filter(Boolean).join(", ") }, members: [me],
     };
-    setItems((p) => [m, ...p]);
+    update((u) => ({ ...u, state: { ...u.state, hosted: [m, ...u.state.hosted] } }));
     setTab("mine");
     toast("모임을 게시했습니다", { description: "루돌프들이 관심 있을 주인님께 제안을 보내기 시작합니다." });
   };
@@ -255,68 +265,61 @@ export default function CommunityPage() {
   return (
     <div className="flex flex-col gap-8">
       <PageHeader
-        eyebrow="COMMUNITY · 마을 게시판"
+        eyebrow="마을 게시판"
         title={<>모임을 열면, 루돌프들이<br className="hidden md:block" /> 어울릴 주인님을 찾아갑니다</>}
         desc="호스트가 모임을 개최하면 마을의 루돌프들이 게시판을 훑어보고, 평소 주인님이 관심 있어 하던 것과 맞으면 알림으로 제안합니다."
-        action={<Button size="lg" className="press shrink-0" onClick={() => setHostOpen(true)}><Plus />모임 개최하기</Button>}
+        action={<Button size="lg" className="shrink-0" onClick={() => setHostOpen(true)}><Plus />모임 개최하기</Button>}
       />
 
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList aria-label="모임 필터">
           <TabsTrigger value="all">전체 {counts.all}</TabsTrigger>
           <TabsTrigger value="rec">루돌프 추천 {counts.rec}</TabsTrigger>
-          <TabsTrigger value="mine">참여 · 개최 {counts.mine}</TabsTrigger>
+          <TabsTrigger value="mine">참여와 개최 {counts.mine}</TabsTrigger>
         </TabsList>
       </Tabs>
 
       {list.length ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {list.map((m) => (
-            <button
-              key={m.id}
-              onClick={() => setParams({ event: m.id })}
-              className="lift group rounded-2xl text-left focus-visible:ring-[3px] focus-visible:ring-ring/40 focus-visible:outline-none"
-            >
-              <Card className="h-full gap-4 pt-0">
-                <div className="relative grid h-36 place-items-center rounded-t-2xl bg-secondary/60">
-                  <Img name={CAT_ICON[m.cat] || "i-letter"} className="size-24 drop-shadow-[0_12px_14px_rgba(27,34,51,0.16)] transition duration-300 group-hover:scale-[1.03]" />
-                  <div className="absolute top-4 left-4 flex gap-1.5">
-                    <Badge variant="secondary">{m.cat}</Badge>
-                    <Badge variant="mint">모집 중</Badge>
-                    {m.joined && <Badge variant="red">참여 중</Badge>}
+            <button key={m.id} onClick={() => setParams({ event: m.id })} className="group rounded-2xl text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/30">
+              <Card className="lift h-full gap-0 overflow-hidden">
+                <div className="relative grid h-32 place-items-center bg-cream">
+                  <Img name={CAT_ICON[m.cat] || "i-letter"} className="size-20 transition duration-300 group-hover:scale-[1.03]" />
+                  {m.joined && <Badge variant="solid" className="absolute top-3 right-3">{m.hostId === user.id ? "내가 개최" : "참여 중"}</Badge>}
+                </div>
+                <div className="flex flex-1 flex-col gap-3 p-5">
+                  <div className="flex flex-wrap gap-1.5">
+                    <Badge>{m.cat}</Badge>
+                    {m.rec && <Badge variant="brand"><Sparkles />추천 {m.rec.score}점</Badge>}
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <span className="text-[16px] font-semibold">{m.title}</span>
+                    <span className="line-clamp-2 text-[14px] leading-relaxed text-muted-foreground">{m.desc}</span>
+                  </div>
+                  <div className="mt-auto flex items-end justify-between gap-3 pt-1 text-[13px] text-muted-foreground">
+                    <span className="flex flex-col gap-1">
+                      <span className="flex items-center gap-1.5"><CalendarDays className="size-4" />{m.date}</span>
+                      <span className="flex items-center gap-1.5"><MapPin className="size-4" />{m.place}</span>
+                    </span>
+                    <span className="flex shrink-0 items-center gap-1 font-semibold text-foreground"><Users className="size-4" />{m.count}/{m.cap}</span>
                   </div>
                 </div>
-                <CardHeader>
-                  <CardTitle className="text-lg">{m.title}</CardTitle>
-                  <CardDescription className="line-clamp-2 leading-relaxed">{m.desc}</CardDescription>
-                </CardHeader>
-                {m.note && (
-                  <div className="mx-6 rounded-xl bg-accent/70 px-3 py-2">
-                    <p className="line-clamp-2 text-[13px] leading-relaxed text-accent-foreground">{m.note}</p>
-                  </div>
-                )}
-                <CardFooter className="mt-auto justify-between text-[13px] text-muted-foreground">
-                  <span className="flex flex-col gap-1">
-                    <span className="flex items-center gap-1.5"><CalendarDays className="size-4" />{m.date}</span>
-                    <span className="flex items-center gap-1.5"><MapPin className="size-4" />{m.place}</span>
-                  </span>
-                  <span className="flex items-center gap-1 font-semibold text-foreground"><Users className="size-4" />{m.count} / {m.cap}</span>
-                </CardFooter>
               </Card>
             </button>
           ))}
         </div>
       ) : (
-        <div className="flex flex-col items-center gap-3 rounded-3xl bg-card px-6 py-16 text-center">
-          <Img name="i-tent" className="size-20" />
-          <p className="font-semibold">아직 참여하거나 개최한 모임이 없습니다</p>
-          <p className="text-sm text-muted-foreground">관심 가는 모임에 참여하거나 직접 모임을 열어 보세요.</p>
-          <Button className="press mt-2" onClick={() => setHostOpen(true)}><Plus />모임 개최하기</Button>
-        </div>
+        <EmptyState
+          icon="i-tent"
+          title={tab === "rec" ? "아직 관심사와 맞는 모임이 없습니다" : "아직 참여하거나 개최한 모임이 없습니다"}
+          desc={tab === "rec" ? "인사 기록에 취미를 더 적어 주시면 루돌프가 맞는 모임을 찾아 옵니다." : "관심 가는 모임에 참여하거나 직접 모임을 열어 보세요."}
+          action={<Button onClick={() => setHostOpen(true)}><Plus />모임 개최하기</Button>}
+        />
       )}
 
       <HostDialog open={hostOpen} onOpenChange={setHostOpen} onCreate={create} />
-      <MeetupDetail m={selected} onClose={() => setParams({})} onToggle={toggle} />
+      <MeetupDetail m={selected} me={me} onClose={() => setParams({})} onToggle={toggle} />
     </div>
   );
 }
