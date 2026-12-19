@@ -59,7 +59,7 @@ export default function Modal({
   return createPortal(
     <div
       className={cx(
-        'fixed inset-0 z-[70] flex justify-center bg-night-950/75 backdrop-blur-md sm:items-center sm:p-6',
+        'fade-in fixed inset-0 z-[70] flex justify-center bg-[#191f28]/45 sm:items-center sm:p-6',
         align === 'full' ? 'items-stretch' : 'items-end',
       )}
       onMouseDown={(e) => {
@@ -73,11 +73,10 @@ export default function Modal({
         aria-label={label}
         tabIndex={-1}
         className={cx(
-          'relative w-full animate-pop overflow-hidden border-white/10 shadow-[0_40px_120px_-30px_rgba(0,0,0,.9)] outline-none sm:rounded-[30px] sm:border',
-          align === 'full' ? '' : 'rounded-t-[28px] border-t',
+          'dialog-panel relative w-full overflow-hidden bg-surface outline-none shadow-[0_24px_64px_rgba(25,31,40,0.18)] sm:rounded-2xl',
+          align === 'full' ? '' : 'rounded-t-2xl',
           className,
         )}
-        style={{ background: 'linear-gradient(180deg,#15243f 0%,#0d182b 100%)' }}
       >
         {children}
       </div>

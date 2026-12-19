@@ -170,3 +170,10 @@ export const VILLAGE_MUTTERS = [
   '퇴근… 하고 싶다',
   '좋은 분 어디 없나',
 ]
+
+// 모임 분류별 3D 아이콘 (public/assets)
+const CATEGORY_ICON: Record<string, string> = {
+  영화: 'i-popcorn', 운동: 'i-sneaker', 음악: 'i-sax', 게임: 'i-sparkle', 요리: 'i-mugs',
+  스터디: 'i-laptop', 파티: 'i-heart-gift', 맛집: 'i-mugs', 전시: 'i-calendar', 기타: 'i-letter',
+}
+export const categoryIcon = (category: string) => CATEGORY_ICON[category] ?? 'i-letter'

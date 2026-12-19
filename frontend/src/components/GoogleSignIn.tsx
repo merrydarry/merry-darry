@@ -75,8 +75,8 @@ export default function GoogleSignIn({ onSignedIn }: { onSignedIn: (me: Me) => v
 
   if (!clientId) {
     return (
-      <p className="rounded-2xl border border-gold/30 bg-gold/10 px-4 py-3 text-[13px] leading-relaxed text-snow">
-        구글 로그인이 아직 설정되지 않았습니다. 서버 환경 변수 <code className="font-mono text-gold">GOOGLE_CLIENT_ID</code>에 OAuth
+      <p className="rounded-2xl border border-primary/40 bg-brand-tint px-4 py-3 text-[13px] leading-relaxed text-foreground">
+        구글 로그인이 아직 설정되지 않았습니다. 서버 환경 변수 <code className="tabular-nums text-brand-ink">GOOGLE_CLIENT_ID</code>에 OAuth
         클라이언트 ID를 등록해 주세요.
       </p>
     )
@@ -93,8 +93,8 @@ export default function GoogleSignIn({ onSignedIn }: { onSignedIn: (me: Me) => v
         />
         {button === 'loading' && <div className="skeleton absolute inset-0 rounded-full" aria-hidden />}
         {busy && (
-          <p className="absolute inset-0 flex items-center justify-center gap-2 text-sm font-semibold text-snow" role="status">
-            <span className="size-4 animate-spin rounded-full border-2 border-white/25 border-t-gold" aria-hidden />
+          <p className="absolute inset-0 flex items-center justify-center gap-2 text-sm font-semibold text-foreground" role="status">
+            <span className="size-4 animate-spin rounded-full border-2 border-border border-t-gold" aria-hidden />
             루돌프가 문을 열어 드리는 중…
           </p>
         )}
@@ -110,8 +110,8 @@ export default function GoogleSignIn({ onSignedIn }: { onSignedIn: (me: Me) => v
       )}
       <ErrorNote>{error}</ErrorNote>
       {inAppBrowser() && (
-        <p className="rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-[12.5px] leading-relaxed text-frost">
-          카카오톡·인스타그램 안의 브라우저에서는 구글 로그인이 막힐 수 있습니다. 오른쪽 위 메뉴에서 <strong className="font-semibold text-snow">다른 브라우저로 열기</strong>를
+        <p className="rounded-xl border border-border bg-muted px-3 py-2 text-[12.5px] leading-relaxed text-muted-foreground">
+          카카오톡·인스타그램 안의 브라우저에서는 구글 로그인이 막힐 수 있습니다. 오른쪽 위 메뉴에서 <strong className="font-semibold text-foreground">다른 브라우저로 열기</strong>를
           눌러 Chrome이나 Safari에서 열어 주세요.
         </p>
       )}

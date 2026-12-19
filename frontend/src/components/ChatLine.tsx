@@ -67,25 +67,25 @@ export default function ChatLine({
   const bubble =
     tone === 'paper'
       ? right
-        ? 'bg-ink text-paper rounded-tr-md'
-        : 'bg-white text-ink border border-ink/10 rounded-tl-md'
+        ? 'bg-foreground text-white rounded-tr-md'
+        : 'bg-white text-foreground border border-border rounded-tl-md'
       : right
-        ? 'bg-nose text-white rounded-tr-md shadow-[0_10px_24px_-14px_rgba(229,56,59,.9)]'
-        : 'bg-night-600/80 text-snow border border-white/10 rounded-tl-md'
+        ? 'bg-brand-tint text-foreground rounded-br-[4px]'
+        : 'bg-muted text-foreground border border-border rounded-tl-md'
 
   return (
     <div className={cx('flex animate-rise items-start gap-2.5', right && 'flex-row-reverse')}>
       <div
         className={cx(
           'flex shrink-0 items-end justify-center overflow-hidden rounded-2xl',
-          tone === 'paper' ? 'bg-[#efe6d3]' : 'bg-night-700 ring-1 ring-white/10',
+          tone === 'paper' ? 'bg-cream' : 'bg-cream ring-1 ring-border',
         )}
         style={{ width: avatar, height: avatar }}
       >
         <Rudolph style={style} size={avatar - 2} glow={false} talking={thinking ? false : typeIn && !done} />
       </div>
       <div className={cx('flex min-w-0 max-w-[82%] flex-col gap-1', right && 'items-end')}>
-        <span className={cx('px-1 text-[11px] font-semibold', tone === 'paper' ? 'text-ink-soft' : 'text-frost')}>{name}</span>
+        <span className={cx('px-1 text-[11px] font-semibold', tone === 'paper' ? 'text-muted-foreground' : 'text-muted-foreground')}>{name}</span>
         <div className={cx('whitespace-pre-wrap rounded-2xl px-3.5 py-2.5 text-[14.5px] leading-[1.6]', compact && 'text-[13.5px]', bubble)}>
           {thinking ? (
             <span className="flex items-center gap-2 opacity-90">
@@ -107,7 +107,7 @@ export default function ChatLine({
                 title={s.snippet}
                 className={cx(
                   'inline-flex h-5 max-w-44 items-center gap-1 rounded-md px-1.5 text-[10.5px] font-medium',
-                  tone === 'paper' ? 'bg-ink/[0.06] text-ink-soft' : 'bg-white/[0.07] text-frost-dim',
+                  tone === 'paper' ? 'bg-muted text-muted-foreground' : 'bg-muted text-subtle',
                 )}
               >
                 <Paperclip className="size-2.5 shrink-0" />

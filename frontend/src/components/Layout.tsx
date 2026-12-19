@@ -1,149 +1,202 @@
+import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { Home, Inbox, LogOut, MessageCircleHeart, Tent } from 'lucide-react'
+import { LogOut, UserRound } from 'lucide-react'
 import { api } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import NotificationBell from './NotificationBell'
 import Rudolph from './Rudolph'
-import Snow from './Snow'
-import { cx } from './ui'
+import { Img, cx } from './ui'
 
 export function Wordmark({ size = 'md' }: { size?: 'md' | 'lg' }) {
   return (
-    <span className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap">
-      <span
-        className={cx(
-          'relative inline-flex items-center justify-center rounded-xl bg-night-700 ring-1 ring-white/10',
-          size === 'lg' ? 'size-11' : 'size-9',
-        )}
-      >
-        <Rudolph size={size === 'lg' ? 40 : 32} glow={false} />
-      </span>
-      <span className={cx('font-display leading-none tracking-tight text-snow', size === 'lg' ? 'text-[28px]' : 'text-[22px]')}>
-        메리<span className="text-nose">대리</span>
-      </span>
-    </span>
+    <img
+      src="/logo.png"
+      alt="Merry Darry"
+      width={110}
+      height={28}
+      draggable={false}
+      className={cx('w-auto', size === 'lg' ? 'h-9' : 'h-7')}
+    />
   )
 }
 
 const NAV = [
-  { to: '/home', label: '마을', icon: Home },
-  { to: '/community', label: '커뮤니티', icon: Tent },
-  { to: '/matches', label: '매칭함', icon: Inbox },
-  { to: '/me', label: '내 루돌프', icon: MessageCircleHeart },
+  { to: '/home', label: '마을', icon: 'i-cottage' },
+  { to: '/community', label: '커뮤니티', icon: 'i-tent' },
+  { to: '/matches', label: '매칭함', icon: 'i-mailbox' },
+  { to: '/me', label: '내 루돌프', icon: 'i-idcard' },
 ]
 
-export default function Layout() {
+const DAY_MS = 86_400_000
+
+/** 크리스마스(12/25)까지 남은 날 (지났으면 다음 해 기준) */
+export function daysToChristmas(now = new Date()) {
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  let christmas = new Date(now.getFullYear(), 11, 25)
+  if (today > christmas) christmas = new Date(now.getFullYear() + 1, 11, 25)
+  return Math.round((christmas.getTime() - today.getTime()) / DAY_MS)
+}
+
+function PendingBadge({ count, className }: { count?: number; className?: string }) {
+  if (!count) return null
+  return (
+    <span className={cx('grid min-w-4 place-items-center rounded-full bg-primary px-1 text-[10px] font-semibold leading-4 text-white', className)}>
+      {count}
+    </span>
+  )
+}
+
+function AccountMenu() {
   const { me, signOut } = useAuth()
   const navigate = useNavigate()
-  const health = useQuery({ queryKey: ['health'], queryFn: api.health, staleTime: 60_000 })
+  const [open, setOpen] = useState(false)
+  const root = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!open) return
+    const onDown = (e: MouseEvent) => {
+      if (root.current && !root.current.contains(e.target as Node)) setOpen(false)
+    }
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false)
+    document.addEventListener('mousedown', onDown)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onDown)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [open])
+
+  if (!me) return null
+  const item = 'flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-[14px] font-semibold transition-colors hover:bg-muted [&_svg]:size-4'
+  return (
+    <div ref={root} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-label="계정 메뉴"
+        aria-expanded={open}
+        className="press flex h-10 items-center gap-2 rounded-[10px] pl-1.5 pr-2 hover:bg-muted"
+      >
+        <span className="grid size-8 place-items-center overflow-hidden rounded-full bg-cream">
+          <Rudolph style={me.rudolph.style} size={28} glow={false} />
+        </span>
+        <span className="hidden max-w-24 truncate text-[14px] font-semibold sm:inline">{me.nickname}</span>
+      </button>
+      {open && (
+        <div
+          role="menu"
+          className="pop-in absolute right-0 top-12 z-50 w-56 rounded-xl border border-border bg-surface p-1.5 shadow-[0_12px_32px_rgba(25,31,40,0.12)]"
+        >
+          <div className="px-3 pb-2 pt-1.5">
+            <div className="text-[14px] font-semibold">{me.nickname} 주인님</div>
+            <div className="truncate text-[12px] text-muted-foreground">{me.rudolph.name} 담당</div>
+          </div>
+          <div className="my-1 h-px bg-border" />
+          <button type="button" role="menuitem" className={item} onClick={() => { setOpen(false); navigate('/me') }}>
+            <UserRound />내 루돌프
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            className={cx(item, 'text-destructive hover:bg-destructive-tint')}
+            onClick={() => {
+              signOut()
+              navigate('/')
+            }}
+          >
+            <LogOut />로그아웃
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+export default function Layout() {
   const pending = useQuery({
     queryKey: ['matches'],
     queryFn: api.matches,
     refetchInterval: 15_000,
     select: (list) => list.filter((m) => m.status === 'pending' && m.my_decision === 'pending').length,
   })
+  const dDay = daysToChristmas()
 
   return (
-    <div className="relative min-h-dvh">
-      <Snow density={0.7} />
-
-      <header className="sticky top-0 z-40 border-b border-white/[0.07] bg-night-950/70 backdrop-blur-xl">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
-          <Link to="/home" aria-label="메리대리 홈">
+    <div className="min-h-dvh">
+      <a
+        href="#main"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-50 focus:rounded-[10px] focus:bg-surface focus:px-4 focus:py-2"
+      >
+        본문으로 건너뛰기
+      </a>
+      <header className="sticky top-0 z-40 border-b border-border bg-surface/95 backdrop-blur">
+        <div className="mx-auto flex h-16 max-w-[1200px] items-center gap-6 px-4 md:px-6">
+          <Link to="/home" className="press flex shrink-0 items-center" aria-label="메리대리 홈">
             <Wordmark />
           </Link>
-
-          <nav className="hidden items-center gap-1 md:flex">
-            {NAV.map(({ to, label, icon: Icon }) => (
+          <nav className="hidden h-full items-stretch gap-6 md:flex" aria-label="주요 메뉴">
+            {NAV.map((n) => (
               <NavLink
-                key={to}
-                to={to}
+                key={n.to}
+                to={n.to}
                 className={({ isActive }) =>
                   cx(
-                    'relative inline-flex h-10 items-center gap-2 rounded-xl px-3.5 text-sm font-semibold transition-colors',
-                    isActive ? 'bg-white/10 text-snow' : 'text-frost hover:bg-white/5 hover:text-snow',
+                    'flex items-center gap-2 border-b-2 text-[15px] font-semibold outline-none transition-colors focus-visible:text-foreground',
+                    isActive ? 'border-foreground text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground',
                   )
                 }
               >
-                <Icon className="size-4" />
-                {label}
-                {to === '/matches' && !!pending.data && (
-                  <span className="ml-0.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-nose px-1.5 text-[11px] font-bold text-white">
-                    {pending.data}
-                  </span>
+                {({ isActive }) => (
+                  <>
+                    <Img name={n.icon} className={cx('size-6 transition', !isActive && 'opacity-60 grayscale-[40%]')} />
+                    {n.label}
+                    {n.to === '/matches' && <PendingBadge count={pending.data} />}
+                  </>
                 )}
               </NavLink>
             ))}
           </nav>
-
-          <div className="flex items-center gap-2">
-            {health.data && (
-              <span
-                title={health.data.llm === 'claude' ? `Claude 연결됨 · ${health.data.model}` : 'API 키가 없어 대본 모드로 동작 중'}
-                className={cx(
-                  'hidden h-7 items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-semibold lg:inline-flex',
-                  health.data.llm === 'claude'
-                    ? 'border-pine-soft/30 bg-pine/15 text-pine-soft'
-                    : 'border-gold/30 bg-gold/10 text-gold',
-                )}
-              >
-                <span className={cx('size-1.5 rounded-full', health.data.llm === 'claude' ? 'bg-pine-soft' : 'bg-gold')} />
-                {health.data.llm === 'claude' ? 'Claude 연결됨' : '대본 모드'}
-              </span>
+          <div className="ml-auto flex items-center gap-1">
+            {dDay > 0 && (
+              <span className="mr-2 hidden text-[13px] font-semibold text-brand-ink lg:inline">크리스마스까지 D-{dDay}</span>
             )}
             <NotificationBell />
-            {me && (
-              <div className="flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] py-1 pl-1 pr-1.5">
-                <span className="flex size-8 items-center justify-center overflow-hidden rounded-full bg-night-700">
-                  <Rudolph style={me.rudolph.style} size={30} glow={false} />
-                </span>
-                <span className="hidden max-w-28 truncate text-[13px] font-semibold text-snow sm:block">{me.nickname}</span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    signOut()
-                    navigate('/')
-                  }}
-                  aria-label="로그아웃"
-                  title="로그아웃"
-                  className="flex size-7 items-center justify-center rounded-full text-frost-dim transition-colors hover:bg-white/10 hover:text-snow"
-                >
-                  <LogOut className="size-3.5" />
-                </button>
-              </div>
-            )}
+            <AccountMenu />
           </div>
         </div>
       </header>
 
-      <main className="relative z-10 mx-auto max-w-6xl px-4 pb-28 pt-6 sm:px-6 sm:pt-8 md:pb-16">
+      <main id="main" className="mx-auto max-w-[1200px] px-4 pb-28 pt-8 md:px-6 md:pb-24 md:pt-12">
         <Outlet />
       </main>
 
       {/* 모바일 하단 탭 */}
-      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-white/10 bg-night-950/85 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden">
-        <div className="mx-auto grid max-w-md grid-cols-4">
-          {NAV.map(({ to, label, icon: Icon }) => (
+      <nav
+        aria-label="주요 메뉴"
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] md:hidden"
+      >
+        <div className="grid grid-cols-4">
+          {NAV.map((n) => (
             <NavLink
-              key={to}
-              to={to}
+              key={n.to}
+              to={n.to}
               className={({ isActive }) =>
                 cx(
-                  'relative flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-semibold',
-                  isActive ? 'text-gold' : 'text-frost-dim',
+                  'press flex min-h-14 flex-col items-center justify-center gap-1 text-[12px] font-semibold',
+                  isActive ? 'text-foreground' : 'text-muted-foreground',
                 )
               }
             >
-              <span className="relative">
-                <Icon className="size-5" />
-                {to === '/matches' && !!pending.data && (
-                  <span className="absolute -right-2.5 -top-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-nose px-1 text-[10px] font-bold text-white">
-                    {pending.data}
+              {({ isActive }) => (
+                <>
+                  <span className="relative">
+                    <Img name={n.icon} className={cx('size-7 transition', !isActive && 'opacity-55 grayscale-[50%]')} />
+                    {n.to === '/matches' && <PendingBadge count={pending.data} className="absolute -right-2 -top-1" />}
                   </span>
-                )}
-              </span>
-              {label}
+                  {n.label}
+                </>
+              )}
             </NavLink>
           ))}
         </div>

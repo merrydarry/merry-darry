@@ -328,7 +328,7 @@ function Room({ id }: { id: string }) {
       {celebrate && <Confetti />}
 
       <div className="flex items-center justify-between gap-3">
-        <Link to="/home" className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-frost hover:text-snow">
+        <Link to="/home" className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-muted-foreground hover:text-foreground">
           <ArrowLeft className="size-4" /> 마을
         </Link>
         {meeting.engine === 'mock' && (
@@ -345,16 +345,16 @@ function Room({ id }: { id: string }) {
 
       <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
         {/* ── 대화 ──────────────────────────────────── */}
-        <section className="glass flex min-w-0 flex-col overflow-hidden rounded-[28px]">
-          <header className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-5 py-4">
+        <section className="glass flex min-w-0 flex-col overflow-hidden rounded-2xl">
+          <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-4">
             <div className="min-w-0">
-              <p className="label-mono text-gold">{room}</p>
-              <h1 className="mt-1 truncate text-lg font-bold text-snow sm:text-xl">
-                {meeting.a.rudolph_name} <span className="font-normal text-frost-dim">×</span> {meeting.b.rudolph_name}
+              <p className="label-mono text-brand-ink">{room}</p>
+              <h1 className="mt-1 truncate text-lg font-bold text-foreground sm:text-xl">
+                {meeting.a.rudolph_name} <span className="font-normal text-subtle">×</span> {meeting.b.rudolph_name}
               </h1>
               {meeting.my_card && (
-                <p className="mt-1 truncate text-[12.5px] text-frost">
-                  들려 보낸 자기소개서 · <b className="font-semibold text-snow">{meeting.my_card.title}</b>
+                <p className="mt-1 truncate text-[12.5px] text-muted-foreground">
+                  들려 보낸 자기소개서 · <b className="font-semibold text-foreground">{meeting.my_card.title}</b>
                 </p>
               )}
             </div>
@@ -364,7 +364,7 @@ function Room({ id }: { id: string }) {
           </header>
 
           {/* 진행 단계 */}
-          <ol className="no-scrollbar flex items-center gap-1.5 overflow-x-auto border-b border-white/[0.07] bg-night-900/40 px-5 py-2.5">
+          <ol className="no-scrollbar flex items-center gap-1.5 overflow-x-auto border-b border-border bg-muted px-5 py-2.5">
             {STAGES.map((s, i) => {
               const done = i < stageIndex || !live
               const active = live && i === stageIndex
@@ -373,19 +373,19 @@ function Room({ id }: { id: string }) {
                   <span
                     className={cx(
                       'inline-flex h-6 items-center rounded-full px-2.5 text-[11px] font-semibold transition-colors',
-                      active ? 'bg-gold text-ink' : done ? 'bg-white/10 text-frost' : 'text-frost-dim/70',
+                      active ? 'bg-foreground text-white' : done ? 'bg-muted text-muted-foreground' : 'text-subtle',
                     )}
                   >
                     {s}
                   </span>
-                  {i < STAGES.length - 1 && <span className={cx('h-px w-3', done ? 'bg-white/25' : 'bg-white/10')} />}
+                  {i < STAGES.length - 1 && <span className={cx('h-px w-3', done ? 'bg-muted' : 'bg-muted')} />}
                 </li>
               )
             })}
           </ol>
 
           <div ref={scroller} className="h-[56dvh] min-h-[380px] space-y-4 overflow-y-auto px-4 py-5 sm:px-5">
-            <p className="mx-auto w-fit rounded-full bg-white/[0.06] px-3 py-1 text-center text-[11.5px] text-frost-dim">
+            <p className="mx-auto w-fit rounded-full bg-muted px-3 py-1 text-center text-[11.5px] text-subtle">
               두 비서가 입장했습니다 · 주인님들은 관전만 가능합니다
             </p>
 
@@ -418,7 +418,7 @@ function Room({ id }: { id: string }) {
             )}
 
             {(meeting.status === 'judging' || meeting.status === 'planning') && !stalled && (
-              <div className="mx-auto flex w-fit animate-rise items-center gap-3 rounded-2xl border border-gold/30 bg-gold/10 px-4 py-3 text-[13.5px] font-medium text-gold">
+              <div className="mx-auto flex w-fit animate-rise items-center gap-3 rounded-2xl border border-primary/40 bg-brand-tint px-4 py-3 text-[13.5px] font-medium text-brand-ink">
                 <TypingDots />
                 {meeting.status === 'judging'
                   ? '두 비서가 각자 주인님께 올릴 보고서를 쓰고 있습니다'
@@ -427,8 +427,8 @@ function Room({ id }: { id: string }) {
             )}
 
             {stalled && (
-              <div className="mx-auto flex w-fit flex-col items-center gap-3 rounded-2xl border border-nose/30 bg-nose/10 px-5 py-4 text-center">
-                <p className="text-[13.5px] text-nose-soft">{error || '잠시 연결이 끊겼습니다.'}</p>
+              <div className="mx-auto flex w-fit flex-col items-center gap-3 rounded-2xl border border-primary/30 bg-brand-tint px-5 py-4 text-center">
+                <p className="text-[13.5px] text-brand-ink">{error || '잠시 연결이 끊겼습니다.'}</p>
                 <Button size="sm" variant="ghost" icon={<RotateCw className="size-3.5" />} onClick={() => setRunKey((k) => k + 1)}>
                   이어서 진행
                 </Button>
@@ -439,7 +439,7 @@ function Room({ id }: { id: string }) {
               <button
                 type="button"
                 onClick={scrollToBottom}
-                className="sticky bottom-0 mx-auto flex h-8 items-center gap-1 rounded-full bg-gold px-3.5 text-[12.5px] font-bold text-ink shadow-[0_10px_24px_-10px_rgba(244,193,82,.9)]"
+                className="sticky bottom-0 mx-auto flex h-8 items-center gap-1 rounded-full bg-foreground px-3.5 text-[12.5px] font-semibold text-white"
               >
                 새 대사 <ArrowDown className="size-3.5" />
               </button>
@@ -449,49 +449,49 @@ function Room({ id }: { id: string }) {
 
         {/* ── 사이드 ────────────────────────────────── */}
         <aside className="space-y-4">
-          <div className="glass rounded-[24px] p-5">
+          <div className="glass rounded-2xl p-5">
             <div className="flex items-center justify-between gap-2">
               <Side who={meeting.a} talking={talkingId === meeting.a.user_id} />
               <ScoreRing value={meeting.score ?? meeting.similarity} size={76} label={meeting.score != null ? '종합' : '사전 궁합'} tone="dark" />
               <Side who={meeting.b} talking={talkingId === meeting.b.user_id} />
             </div>
-            <p className="mt-4 text-center text-[12px] leading-relaxed text-frost-dim">
+            <p className="mt-4 text-center text-[12px] leading-relaxed text-subtle">
               사전 궁합은 두 주인님의 프로필 벡터(pgvector) 유사도로 계산했습니다.
             </p>
           </div>
 
           {[meeting.a, meeting.b].map((r) => (
-            <div key={r.user_id} className="glass rounded-[24px] p-4">
+            <div key={r.user_id} className="glass rounded-2xl p-4">
               <div className="flex items-center gap-2">
-                <p className="truncate text-[14px] font-bold text-snow">{r.nickname}님</p>
+                <p className="truncate text-[14px] font-bold text-foreground">{r.nickname}님</p>
                 {r.is_me && <Pill tone="gold">나</Pill>}
                 {r.is_demo && <Pill>데모 주민</Pill>}
               </div>
-              {r.one_liner && <p className="mt-1.5 text-[13px] leading-relaxed text-frost">“{r.one_liner}”</p>}
-              <p className="mt-2 text-[11.5px] text-frost-dim">
+              {r.one_liner && <p className="mt-1.5 text-[13px] leading-relaxed text-muted-foreground">“{r.one_liner}”</p>}
+              <p className="mt-2 text-[11.5px] text-subtle">
                 {[r.job, r.region, r.age ? `${r.age}세` : '', r.mbti].filter(Boolean).join(' · ')}
               </p>
-              <p className="mt-2 text-[11.5px] text-frost-dim">담당: {r.rudolph_name} ({TONE[r.tone]?.label ?? '비서'})</p>
+              <p className="mt-2 text-[11.5px] text-subtle">담당: {r.rudolph_name} ({TONE[r.tone]?.label ?? '비서'})</p>
             </div>
           ))}
 
-          <div className="glass rounded-[24px] p-4">
-            <p className="label-mono flex items-center gap-1.5 text-gold">
+          <div className="glass rounded-2xl p-4">
+            <p className="label-mono flex items-center gap-1.5 text-brand-ink">
               <Paperclip className="size-3" /> 꺼내 쓴 기억 (RAG)
             </p>
             {sources.length ? (
               <ul className="mt-3 space-y-2.5">
                 {sources.map((s) => (
-                  <li key={s.key} className="animate-rise rounded-xl bg-white/[0.04] px-3 py-2">
-                    <p className="text-[11px] font-semibold text-frost">
-                      {s.who} ← <span className="text-snow">{s.label}</span>
+                  <li key={s.key} className="animate-rise rounded-xl bg-muted px-3 py-2">
+                    <p className="text-[11px] font-semibold text-muted-foreground">
+                      {s.who} ← <span className="text-foreground">{s.label}</span>
                     </p>
-                    <p className="mt-0.5 line-clamp-2 text-[12px] leading-relaxed text-frost-dim">{s.snippet}</p>
+                    <p className="mt-0.5 line-clamp-2 text-[12px] leading-relaxed text-subtle">{s.snippet}</p>
                   </li>
                 ))}
               </ul>
             ) : (
-              <p className="mt-3 text-[12.5px] leading-relaxed text-frost-dim">
+              <p className="mt-3 text-[12.5px] leading-relaxed text-subtle">
                 비서가 대답하기 전에 주인님 프로필·문서에서 관련 대목을 찾아옵니다. 찾은 내용이 여기에 쌓입니다.
               </p>
             )}
@@ -505,7 +505,7 @@ function Room({ id }: { id: string }) {
           <Report meeting={meeting}>
             {meeting.status === 'matched' && meeting.match_id ? (
               <div className="flex flex-wrap items-center justify-between gap-4">
-                <p className="text-[14px] leading-relaxed text-ink">
+                <p className="text-[14px] leading-relaxed text-foreground">
                   <b>주인님, 결재 부탁드립니다.</b> 대화록 전문은 메일로도 보냈습니다.
                   <br />
                   두 분이 모두 수락하면 사진과 연락처가 공개됩니다.
@@ -518,7 +518,7 @@ function Room({ id }: { id: string }) {
               </div>
             ) : (
               <div className="flex flex-wrap items-center justify-between gap-4">
-                <p className="text-[14px] leading-relaxed text-ink">
+                <p className="text-[14px] leading-relaxed text-foreground">
                   이번 분은 보류하기로 했습니다. 루돌프는 지치지 않습니다. 다음 분을 만나러 갈까요?
                 </p>
                 <Link to="/home">
@@ -538,10 +538,10 @@ function Room({ id }: { id: string }) {
 function Side({ who, talking }: { who: PublicRudolph; talking: boolean }) {
   return (
     <div className="flex w-[92px] flex-col items-center text-center">
-      <span className={cx('flex size-[72px] items-end justify-center overflow-hidden rounded-2xl bg-night-700 ring-1 transition-shadow', talking ? 'ring-gold shadow-[0_0_24px_-4px_rgba(244,193,82,.7)]' : 'ring-white/10')}>
+      <span className={cx('flex size-[72px] items-end justify-center overflow-hidden rounded-2xl bg-cream ring-1 transition-shadow', talking ? 'ring-primary' : 'ring-border')}>
         <Rudolph style={who.style} size={70} talking={talking} />
       </span>
-      <span className="mt-2 w-full truncate text-[12.5px] font-semibold text-snow">{who.rudolph_name}</span>
+      <span className="mt-2 w-full truncate text-[12.5px] font-semibold text-foreground">{who.rudolph_name}</span>
     </div>
   )
 }
