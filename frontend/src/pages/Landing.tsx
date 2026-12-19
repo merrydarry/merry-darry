@@ -1,17 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { FormEvent } from 'react'
-import { Link, Navigate, useNavigate } from 'react-router-dom'
+import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { ArrowRight, FileText, Mail, Megaphone, Search, Sparkles, X } from 'lucide-react'
-import { api, ApiError } from '../lib/api'
-import type { PublicRudolph, RudolphStyle } from '../lib/api'
+import { api } from '../lib/api'
+import type { Me, PublicRudolph, RudolphStyle } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import ChatLine from '../components/ChatLine'
+import GoogleSignIn from '../components/GoogleSignIn'
 import { Wordmark } from '../components/Layout'
+import Modal from '../components/Modal'
 import Portrait from '../components/Portrait'
 import Rudolph from '../components/Rudolph'
 import Snow from '../components/Snow'
 import Village from '../components/Village'
-import { Button, ErrorNote, Input, Pill, Stamp } from '../components/ui'
+import { Button, Pill, Stamp } from '../components/ui'
 import OnboardingModal from './Onboarding'
 
 const DONGHEON: Partial<RudolphStyle> = { fur: 'caramel', scarf: 'tie', acc: 'glasses' }
@@ -61,7 +62,12 @@ function daysToChristmas() {
 export default function Landing({ start = false }: { start?: boolean }) {
   const { token, me, loading, signOut } = useAuth()
   const navigate = useNavigate()
-  const [loginOpen, setLoginOpen] = useState(false)
+  const location = useLocation()
+  /** 로그인 없이 열려던 화면 (메일 링크 등) — 로그인 뒤 그곳으로 이동 */
+  const from = (location.state as { from?: string } | null)?.from
+  const resume = from && from.startsWith('/') && from !== '/home' ? from : undefined
+  /** login: 다시 온 주인님 · hire: 채용을 시작하려는 주인님 (구글 계정은 같은 버튼) */
+  const [auth, setAuth] = useState<'login' | 'hire' | null>(() => (resume ? 'login' : null))
   const dday = useMemo(daysToChristmas, [])
   // 브리핑 직후에는 완료 화면을 보여 줘야 하므로, 들어올 때 이미 채용을 끝낸 경우만 마을로 이동
   const onboardedAtEntry = useRef<boolean | null>(null)
@@ -69,9 +75,13 @@ export default function Landing({ start = false }: { start?: boolean }) {
   if (!token) onboardedAtEntry.current = null
 
   if (token && loading) return null
-  if (token && me?.onboarded && (!start || onboardedAtEntry.current)) return <Navigate to="/home" replace />
+  if (token && me?.onboarded && (!start || onboardedAtEntry.current)) return <Navigate to={resume ?? '/home'} replace />
   /** 가입만 하고 채용을 끝내지 않은 주인님 */
   const resuming = !!token && !!me && !me.onboarded
+  /** 채용 버튼: 로그인 전이면 구글 로그인부터 */
+  const hire = () => (token ? navigate('/start') : setAuth('hire'))
+  /** 채용 주소로 바로 들어왔는데 로그인 전인 경우 */
+  const authMode = auth ?? (start && !token ? 'hire' : null)
 
   return (
     <div className="relative min-h-dvh overflow-x-clip">
@@ -90,7 +100,7 @@ export default function Landing({ start = false }: { start?: boolean }) {
               로그아웃
             </Button>
           ) : (
-            <Button variant="ghost" size="sm" onClick={() => setLoginOpen(true)}>
+            <Button variant="ghost" size="sm" onClick={() => setAuth('login')}>
               로그인
             </Button>
           )}
@@ -120,18 +130,16 @@ export default function Landing({ start = false }: { start?: boolean }) {
             style={{ animationDelay: '140ms' }}
           >
             솔로라서, <strong className="font-semibold text-snow">AI 루돌프 비서</strong>가 대신 소개팅을 다녀왔습니다.
-            <br className="hidden sm:block" /> 주인님 취향과 일정, 예산까지 꿰고 있는 루돌프끼리 만나
+            <br className="hidden sm:block" /> 주인님 취향과 이상형, 일정까지 꿰고 있는 루돌프끼리 만나
             <br className="hidden sm:block" /> 크리스마스 약속을 잡아 옵니다. 주인님은 결재만 하세요.
           </p>
 
           <div className="mt-9 flex animate-rise flex-wrap items-center gap-3" style={{ animationDelay: '220ms' }}>
-            <Link to="/start">
-              <Button size="lg" icon={<Sparkles className="size-5" />}>
-                {resuming ? '채용 이어서 하기' : '내 루돌프 채용하기'}
-              </Button>
-            </Link>
+            <Button size="lg" icon={<Sparkles className="size-5" />} onClick={hire}>
+              {resuming ? '채용 이어서 하기' : '내 루돌프 채용하기'}
+            </Button>
             {!token && (
-              <Button size="lg" variant="ghost" onClick={() => setLoginOpen(true)}>
+              <Button size="lg" variant="ghost" onClick={() => setAuth('login')}>
                 이미 채용했어요
               </Button>
             )}
@@ -172,7 +180,7 @@ export default function Landing({ start = false }: { start?: boolean }) {
             {
               icon: <FileText className="size-5" />,
               title: '루돌프 채용',
-              body: '사진 한 장과 직업·가치관·이상형을 알려 주세요. 포트폴리오나 자기소개 PDF를 주면 루돌프가 통째로 읽고 갑니다.',
+              body: '사진 한 장과 직업·가치관·이상형을 알려 주세요. 답변으로 첫 자기소개서가 만들어지고, 목적별로 여러 장 더 만들 수 있습니다.',
               style: { scarf: 'tie', acc: 'glasses' } as Partial<RudolphStyle>,
             },
             {
@@ -184,13 +192,13 @@ export default function Landing({ start = false }: { start?: boolean }) {
             {
               icon: <Search className="size-5" />,
               title: '대리 소개팅',
-              body: '루돌프가 마을을 돌며 잘 맞을 상대를 찾고, 상대 루돌프와 직접 대화합니다. 실시간으로 구경하세요.',
+              body: '들려 보낼 자기소개서를 고르면 루돌프가 잘 맞을 상대를 찾아, 상대 루돌프와 직접 대화합니다. 실시간으로 구경하세요.',
               style: { fur: 'cocoa', hat: 'headset', scarf: 'stripe' } as Partial<RudolphStyle>,
             },
             {
               icon: <Mail className="size-5" />,
               title: '결재 → 연락처 교환',
-              body: '성사되면 대화록이 메일로 옵니다. 웹에서 상대 사진을 확인하고, 양쪽이 수락하면 연락처가 열립니다.',
+              body: '성사되면 대화록이 메일로 옵니다. 읽어 보고 결재하세요. 두 분이 모두 수락하면 사진과 연락처가 열립니다.',
               style: { fur: 'snow', hat: 'santa', scarf: 'green', nose: 'red' } as Partial<RudolphStyle>,
             },
           ].map((step, i) => (
@@ -223,7 +231,7 @@ export default function Landing({ start = false }: { start?: boolean }) {
             name="동헌 비서"
             owner="동헌 주인님"
             style={DONGHEON}
-            memories={['프로필', '포트폴리오.pdf', '이상형 메모', '12/24 저녁 가능', '예산 3~5만원']}
+            memories={['프로필', '포트폴리오.pdf', '이상형 메모', '12/24 저녁 가능', '재즈바 선호']}
           />
           <div className="flex flex-col items-center justify-center gap-2 lg:w-56 lg:flex-row">
             <span aria-hidden className="h-5 w-px bg-gold/50 lg:h-px lg:w-auto lg:flex-1" />
@@ -241,7 +249,7 @@ export default function Landing({ start = false }: { start?: boolean }) {
             name="지민 비서"
             owner="지민 주인님"
             style={JIMIN}
-            memories={['프로필', '자기소개서.pdf', '영화 취향', '12/24 저녁 가능', '예산 5만원']}
+            memories={['프로필', '자기소개서.pdf', '영화 취향', '12/24 저녁 가능', '수다 2시간']}
             flip
           />
         </div>
@@ -280,7 +288,7 @@ export default function Landing({ start = false }: { start?: boolean }) {
                 <figcaption className="mt-1 px-0.5 font-serif text-[10px] font-bold text-ink">지민</figcaption>
               </figure>
               <div className="relative z-10 -mx-7 rounded-full bg-paper p-1.5 shadow-[0_14px_30px_-12px_rgba(0,0,0,.8)]">
-                <Stamp text="성사" sub="MATCHED" size={62} />
+                <Stamp text="수락" sub="ACCEPTED" size={62} />
               </div>
               <figure className="rotate-6 rounded-[5px] bg-[#fffdf7] p-1.5 pb-2 shadow-[0_18px_36px_-16px_rgba(0,0,0,.8)]">
                 <div className="h-[104px] w-[84px] overflow-hidden rounded-[2px]">
@@ -290,9 +298,9 @@ export default function Landing({ start = false }: { start?: boolean }) {
               </figure>
             </div>
             <div className="p-5 pt-3">
-              <h3 className="text-lg font-bold text-snow">사진은 성사된 뒤에만</h3>
+              <h3 className="text-lg font-bold text-snow">사진은 둘 다 수락한 뒤에만</h3>
               <p className="mt-2 text-[13.5px] leading-relaxed text-frost">
-                마을에는 루돌프만 돌아다닙니다. 두 비서가 약속을 확정하면 메일이 오고, 웹에 들어와야 상대 사진과 대화록을 볼 수 있습니다. 연락처는 둘 다 수락했을 때만.
+                마을에는 루돌프만 돌아다닙니다. 두 비서가 약속을 확정하면 메일로 대화록이 오고, 두 분이 모두 수락했을 때 서로의 사진과 연락처가 함께 열립니다. 모임에서는 참여가 확정된 사람끼리만.
               </p>
             </div>
           </article>
@@ -300,13 +308,13 @@ export default function Landing({ start = false }: { start?: boolean }) {
           {/* 내 루돌프와 대화 */}
           <article className="glass flex flex-col overflow-hidden rounded-3xl">
             <div className="flex h-48 flex-col justify-center gap-2 bg-gradient-to-b from-nose/[0.14] to-transparent px-5">
-              <p className="ml-auto max-w-[78%] rounded-2xl rounded-tr-md bg-gold px-3 py-1.5 text-[12.5px] font-medium text-ink">예산을 5~10만원으로 바꿔줘</p>
+              <p className="ml-auto max-w-[78%] rounded-2xl rounded-tr-md bg-gold px-3 py-1.5 text-[12.5px] font-medium text-ink">사는 곳을 서울 성수로 바꿔줘</p>
               <div className="paper max-w-[86%] rounded-xl px-3 py-2">
                 <p className="label-mono text-[9px] text-nose">수정 제안서 · 결재 요청</p>
                 <p className="mt-1 flex items-center gap-1.5 text-[12.5px] text-ink">
-                  <span className="text-ink-soft line-through">3~5만원</span>
+                  <span className="text-ink-soft line-through">서울</span>
                   <ArrowRight className="size-3 text-nose" />
-                  <b>5~10만원</b>
+                  <b>서울 성수</b>
                 </p>
                 <div className="mt-1.5 flex justify-end gap-1.5">
                   <span className="rounded-md border border-ink/15 px-2 py-0.5 text-[10.5px] font-semibold text-ink-soft">반려</span>
@@ -371,11 +379,9 @@ export default function Landing({ start = false }: { start?: boolean }) {
           <p className="text-balance-ko max-w-md text-[15px] leading-relaxed text-frost">
             채용은 3분, 소개팅은 루돌프가. 주인님은 따뜻한 데서 결과 보고만 받으시면 됩니다.
           </p>
-          <Link to="/start">
-            <Button size="lg" icon={<ArrowRight className="size-5" />} className="flex-row-reverse">
-              3분 만에 채용하기
-            </Button>
-          </Link>
+          <Button size="lg" icon={<ArrowRight className="size-5" />} className="flex-row-reverse" onClick={hire}>
+            3분 만에 채용하기
+          </Button>
         </div>
 
         <footer className="mt-10 flex flex-wrap items-center justify-between gap-3 text-[12px] text-frost-dim">
@@ -384,8 +390,22 @@ export default function Landing({ start = false }: { start?: boolean }) {
         </footer>
       </section>
 
-      {loginOpen && <LoginModal onClose={() => setLoginOpen(false)} />}
-      {start && (
+      {authMode && !token && (
+        <AuthModal
+          mode={authMode}
+          resume={!!resume}
+          onClose={() => {
+            setAuth(null)
+            // 로그인을 그만두면 기억해 둔 화면도 잊고 첫 화면으로
+            if (start || resume) navigate('/', { replace: true, state: null })
+          }}
+          onSignedIn={(signedIn) => {
+            setAuth(null)
+            navigate(signedIn.onboarded ? (resume ?? '/home') : '/start', { replace: true, state: null })
+          }}
+        />
+      )}
+      {start && token && (
         <OnboardingModal
           mode="create"
           onClose={() => navigate('/')}
@@ -519,57 +539,37 @@ function DemoRoom() {
   )
 }
 
-/* ── 로그인 모달 ───────────────────────────────────── */
-function LoginModal({ onClose }: { onClose: () => void }) {
-  const { signIn } = useAuth()
-  const navigate = useNavigate()
-  const [email, setEmail] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const [sent, setSent] = useState(false)
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
-
-  const submit = async (e: FormEvent) => {
-    e.preventDefault()
-    setError('')
-    setBusy(true)
-    try {
-      const res = await api.login(email.trim())
-      if (res.token) {
-        signIn(res.token, res.me)
-        navigate(res.me?.onboarded ? '/home' : '/start')
-      } else {
-        setSent(true)
-      }
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : '로그인에 실패했습니다.')
-    } finally {
-      setBusy(false)
-    }
-  }
-
+/* ── 로그인 · 채용 시작 모달 (구글 계정 하나로) ─────── */
+function AuthModal({
+  mode,
+  resume,
+  onClose,
+  onSignedIn,
+}: {
+  mode: 'login' | 'hire'
+  /** 로그인 없이 열려던 화면이 있는지 */
+  resume: boolean
+  onClose: () => void
+  onSignedIn: (me: Me) => void
+}) {
+  const hire = mode === 'hire'
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-night-950/70 p-4 backdrop-blur-sm sm:items-center" onClick={onClose}>
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="로그인"
-        className="glass w-full max-w-md animate-pop rounded-[28px] p-6"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-start justify-between">
+    <Modal label={hire ? '루돌프 채용 시작' : '로그인'} onClose={onClose} className="sm:max-w-md">
+      <div className="px-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-6">
+        <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3">
-            <span className="flex size-14 items-end justify-center overflow-hidden rounded-2xl bg-night-700">
+            <span className="flex size-14 shrink-0 items-end justify-center overflow-hidden rounded-2xl bg-night-700">
               <Rudolph size={54} style={{ hat: 'headset', scarf: 'tie' }} />
             </span>
             <div>
-              <h2 className="text-lg font-bold text-snow">다시 오셨군요, 주인님</h2>
-              <p className="mt-0.5 text-[13px] text-frost">채용할 때 쓴 이메일을 알려 주세요.</p>
+              <h2 className="text-lg font-bold text-snow">{hire ? '채용 서류, 구글 계정으로 접수합니다' : '다시 오셨군요, 주인님'}</h2>
+              <p className="mt-0.5 text-[13px] leading-relaxed text-frost">
+                {resume
+                  ? '로그인하시면 보시던 화면으로 바로 모셔다 드립니다.'
+                  : hire
+                    ? '비밀번호 없이 구글 계정 하나면 됩니다.'
+                    : '채용할 때 쓴 구글 계정으로 들어오세요.'}
+              </p>
             </div>
           </div>
           <button type="button" onClick={onClose} aria-label="닫기" className="rounded-full p-1.5 text-frost-dim hover:bg-white/10 hover:text-snow">
@@ -577,34 +577,16 @@ function LoginModal({ onClose }: { onClose: () => void }) {
           </button>
         </div>
 
-        {sent ? (
-          <div className="mt-6 rounded-2xl border border-pine-soft/30 bg-pine/15 p-4 text-sm leading-relaxed text-snow">
-            <strong className="font-semibold">{email}</strong> 로 로그인 링크를 보냈습니다. 메일함을 확인해 주세요.
-          </div>
-        ) : (
-          <form onSubmit={submit} className="mt-6 space-y-3">
-            <Input
-              type="email"
-              required
-              autoFocus
-              placeholder="you@example.com"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              autoComplete="email"
-            />
-            <ErrorNote>{error}</ErrorNote>
-            <Button type="submit" loading={busy} className="w-full">
-              루돌프 호출하기
-            </Button>
-            <p className="text-center text-[12.5px] text-frost-dim">
-              아직 루돌프가 없다면{' '}
-              <Link to="/start" className="font-semibold text-gold underline-offset-4 hover:underline">
-                채용부터 진행해 주세요
-              </Link>
-            </p>
-          </form>
-        )}
+        <div className="mt-6">
+          <GoogleSignIn onSignedIn={onSignedIn} />
+        </div>
+
+        <ul className="mt-5 space-y-1.5 text-[12.5px] leading-relaxed text-frost-dim">
+          <li>· 처음 오셨다면 이 버튼으로 바로 가입되고, 이어서 채용 절차가 시작됩니다.</li>
+          <li>· 구글 계정의 이메일로 소개팅 결과 보고서를 보내 드립니다.</li>
+          <li>· 구글에서는 이름과 이메일만 받아 옵니다. 비밀번호는 저희에게 오지 않습니다.</li>
+        </ul>
       </div>
-    </div>
+    </Modal>
   )
 }

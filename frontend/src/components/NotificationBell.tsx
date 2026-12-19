@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Bell, CalendarHeart, HeartHandshake, Megaphone, UserPlus, XCircle } from 'lucide-react'
+import { Bell, CalendarHeart, DoorOpen, HeartHandshake, Megaphone, UserPlus, XCircle } from 'lucide-react'
 import { api } from '../lib/api'
 import type { Notification, NotificationKind, NotificationList } from '../lib/api'
 import Rudolph from './Rudolph'
@@ -14,6 +14,7 @@ const KIND: Record<NotificationKind, { icon: typeof Bell; tone: string; label: s
   match_created: { icon: HeartHandshake, tone: 'bg-nose text-white', label: '성사' },
   match_connected: { icon: HeartHandshake, tone: 'bg-pine text-white', label: '연결' },
   match_declined: { icon: XCircle, tone: 'bg-night-500 text-snow', label: '종료' },
+  match_ended: { icon: DoorOpen, tone: 'bg-night-500 text-snow', label: '대화방 종료' },
 }
 
 export function timeAgo(iso: string) {

@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import type { CSSProperties } from 'react'
 import type { ReactNode } from 'react'
-import { CalendarDays, Coins, MapPin, PartyPopper, StickyNote } from 'lucide-react'
+import { CalendarDays, FileText, MapPin, PartyPopper, StickyNote } from 'lucide-react'
 import type { Decision, Meeting, Plan, PublicRudolph, Verdict } from '../lib/api'
 import ChatLine from './ChatLine'
 import Rudolph from './Rudolph'
@@ -45,6 +45,14 @@ export default function Report({
           <p className="mt-2 font-mono text-[11.5px] tracking-wider text-ink-soft">
             문서번호 {docNo} · {formatDate(meeting.finished_at ?? meeting.created_at)} · ROOM {String(meeting.room_no).padStart(2, '0')}
           </p>
+          {meeting.my_card && (
+            <p className="mt-2.5 inline-flex max-w-full items-center gap-1.5 rounded-full border border-ink/15 bg-ink/[0.05] px-2.5 py-1 text-[12px] text-ink">
+              <FileText className="size-3.5 shrink-0 text-nose" />
+              <span className="truncate">
+                들고 간 자기소개서 · <b className="font-bold">{meeting.my_card.title}</b>
+              </span>
+            </p>
+          )}
         </div>
         {approvals && (
           <table className="shrink-0 border-collapse text-center text-[11px] text-ink">
@@ -175,7 +183,6 @@ export function PlanCard({ plan, tone = 'paper' }: { plan: NonNullable<Plan>; to
     { icon: <CalendarDays className="size-4" />, label: '일시', value: [plan.date, plan.time].filter(Boolean).join(' · ') },
     { icon: <MapPin className="size-4" />, label: '장소', value: plan.place },
     { icon: <PartyPopper className="size-4" />, label: '할 일', value: plan.activity },
-    { icon: <Coins className="size-4" />, label: '예산', value: plan.budget },
     { icon: <StickyNote className="size-4" />, label: '비고', value: plan.note },
   ].filter((r) => r.value)
   const dark = tone === 'dark'

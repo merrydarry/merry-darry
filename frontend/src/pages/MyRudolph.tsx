@@ -6,14 +6,15 @@ import { ArrowRight, Camera, Check, PencilLine, RotateCcw, SendHorizontal, X } f
 import { api, ApiError } from '../lib/api'
 import type { AssistantMessage, AssistantState, AssistantStats, Proposal } from '../lib/api'
 import { useAuth } from '../lib/auth'
-import { TONE } from '../lib/options'
+import { slotLabel, TONE } from '../lib/options'
 import ChatLine from '../components/ChatLine'
+import { IntroCardsPanel } from '../components/IntroCards'
 import Portrait from '../components/Portrait'
 import Rudolph from '../components/Rudolph'
 import { Button, cx, ErrorNote, Pill, Spinner } from '../components/ui'
 import OnboardingModal from './Onboarding'
 
-const FALLBACK_SUGGESTIONS = ['지금까지 몇 명 탐색했어?', '이 서비스 어떻게 돌아가?', '예산을 5~10만원으로 바꿔줘', '코 색을 민트로 바꿔줘']
+const FALLBACK_SUGGESTIONS = ['지금까지 몇 명 탐색했어?', '이 서비스 어떻게 돌아가?', '러닝 모임용 소개서 만들어줘', '사는 곳을 서울 성수로 바꿔줘']
 
 /** 내 루돌프와 대화: 업무 현황·서비스 안내 질문, 말로 정보 수정 요청 (수정은 승인 후 반영) */
 export default function MyRudolph() {
@@ -249,8 +250,7 @@ export default function MyRudolph() {
               <Row label="취미" value={me.profile.hobbies.join(', ')} />
               <Row label="가치관" value={me.profile.values.join(', ')} />
               <Row label="이상형" value={me.profile.ideal_type} />
-              <Row label="일정" value={me.profile.availability.join(', ')} />
-              <Row label="예산" value={me.profile.budget} />
+              <Row label="일정" value={me.profile.availability.map(slotLabel).join(', ')} />
               <Row label="첨부" value={me.documents.length ? `문서 ${me.documents.length}건` : ''} />
             </dl>
 
@@ -262,9 +262,11 @@ export default function MyRudolph() {
                 사진 · 문서
               </Button>
             </div>
-            <p className="mt-3 text-[11.5px] leading-relaxed text-ink-soft">말로 시키셔도 됩니다. “예산을 5~10만원으로 바꿔줘”</p>
+            <p className="mt-3 text-[11.5px] leading-relaxed text-ink-soft">말로 시키셔도 됩니다. “사는 곳을 서울 성수로 바꿔줘”</p>
           </div>
         </div>
+
+        <IntroCardsPanel />
 
         <button
           type="button"
@@ -273,7 +275,7 @@ export default function MyRudolph() {
         >
           <span>
             <span className="block text-[14px] font-bold text-snow">소개팅 보내기</span>
-            <span className="mt-0.5 block text-[12px] text-frost-dim">마을에서 루돌프를 출근시킵니다</span>
+            <span className="mt-0.5 block text-[12px] text-frost-dim">소개서를 골라 루돌프를 출근시킵니다</span>
           </span>
           <ArrowRight className="size-4 text-gold" />
         </button>
