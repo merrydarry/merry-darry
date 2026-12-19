@@ -16,7 +16,7 @@ from ..db import get_db
 from ..deps import current_user
 from ..models import Event, EventMessage, EventParticipant, Notification, User
 from ..schemas import CardPick, ChatIn
-from ..serializers import busy_user_ids, get_rudolph, iso, load_pairs, public_rudolph
+from ..serializers import busy_user_ids, event_chat_out, get_rudolph, load_pairs, public_rudolph
 from ..services import events as svc
 from ..services import intro_cards
 from ..services.cards import owner_card
@@ -243,9 +243,6 @@ def cancel_event(event_id: str, user: User = Depends(current_user), db: Session 
 # - 취소된 모임은 읽기만
 
 
-CHAT_LIMIT = 200
-
-
 def _member_event(db: Session, event_id: str, user: User) -> Event:
     event = _get_event(db, event_id)
     if db.get(EventParticipant, (event.id, user.id)) is None:
@@ -253,35 +250,9 @@ def _member_event(db: Session, event_id: str, user: User) -> Event:
     return event
 
 
-def _event_chat(db: Session, event: Event, me: User) -> dict[str, Any]:
-    rows = db.execute(
-        select(EventMessage)
-        .where(EventMessage.event_id == event.id)
-        .order_by(EventMessage.created_at.desc(), EventMessage.id.desc())
-        .limit(CHAT_LIMIT)
-    ).scalars().all()
-    rows = list(reversed(rows))
-    pairs = load_pairs(db, {m.sender_id for m in rows})
-    messages = []
-    for m in rows:
-        sender = pairs.get(m.sender_id)
-        messages.append(
-            {
-                "id": m.id,
-                "sender_id": m.sender_id,
-                "nickname": sender[0].nickname if sender else "떠난 주민",
-                "style": public_rudolph(*sender, me.id, False)["style"] if sender else None,
-                "is_host": m.sender_id == event.host_id,
-                "content": m.content,
-                "created_at": iso(m.created_at),
-            }
-        )
-    return {"messages": messages, "read_only": event.status == "cancelled"}
-
-
 @router.get("/{event_id}/chat")
 def get_event_chat(event_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
-    return _event_chat(db, _member_event(db, event_id, user), user)
+    return event_chat_out(db, _member_event(db, event_id, user), user)
 
 
 @router.post("/{event_id}/chat")
@@ -294,4 +265,4 @@ def post_event_chat(event_id: str, body: ChatIn, user: User = Depends(current_us
         raise HTTPException(status_code=422, detail="메시지를 입력해 주세요.")
     db.add(EventMessage(event_id=event.id, sender_id=user.id, content=content))
     db.commit()
-    return _event_chat(db, event, user)
+    return event_chat_out(db, event, user)
