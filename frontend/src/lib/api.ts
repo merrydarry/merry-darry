@@ -229,6 +229,17 @@ export type EventStatus = 'open' | 'full' | 'ended' | 'cancelled'
 export type EventPerson = PublicRudolph & {
   card: { intro: string; hobbies: string[]; values: string[]; photo_url: string | null } | null
 }
+export type EventChatMessage = {
+  id: string
+  sender_id: string
+  nickname: string
+  style: RudolphStyle | null
+  is_host: boolean
+  content: string
+  created_at: string
+}
+/** 모임 채팅방: 참가자(호스트 포함)만, 취소된 모임은 읽기만 */
+export type EventChat = { messages: EventChatMessage[]; read_only: boolean }
 export type CommunityEvent = {
   id: string
   title: string
@@ -415,6 +426,9 @@ export const api = {
     request<CommunityEvent>(`/events/${id}/join`, { method: 'POST', body: json(cardId ? { card_id: cardId } : {}) }),
   leaveEvent: (id: string) => request<CommunityEvent>(`/events/${id}/join`, { method: 'DELETE' }),
   cancelEvent: (id: string) => request<void>(`/events/${id}`, { method: 'DELETE' }),
+  eventChat: (id: string) => request<EventChat>(`/events/${id}/chat`),
+  sendEventChat: (id: string, content: string) =>
+    request<EventChat>(`/events/${id}/chat`, { method: 'POST', body: json({ content }) }),
   scoutEvents: () => request<{ suggestions: CommunityEvent[]; created: number }>('/events/scout', { method: 'POST' }),
 
   notifications: () => request<NotificationList>('/notifications'),

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { CalendarDays, Check, Crown, FileText, Lock, MapPin, Megaphone, Plus, Repeat2, Sparkles, Users, X } from 'lucide-react'
+import { CalendarDays, Check, Crown, FileText, Lock, MapPin, Megaphone, MessagesSquare, Plus, Repeat2, Send, Sparkles, Users, X } from 'lucide-react'
 import { api, ApiError } from '../lib/api'
 import type { CommunityEvent, EventInput, EventPerson, PublicRudolph } from '../lib/api'
 import { useAuth } from '../lib/auth'
@@ -10,7 +10,8 @@ import { cardLabel, CardPicker } from '../components/IntroCards'
 import Modal from '../components/Modal'
 import Portrait from '../components/Portrait'
 import Rudolph from '../components/Rudolph'
-import { Button, Chip, ChipInput, cx, ErrorNote, Field, Input, Pill, Textarea } from '../components/ui'
+import { Button, Chip, ChipInput, cx, ErrorNote, Field, Input, Pill, submitOnEnter, Textarea } from '../components/ui'
+import { formatTime } from '../components/Report'
 import { formatEventDate } from './Home'
 
 const CATEGORIES = ['파티', '맛집', '영화', '음악', '전시', '운동', '게임', '요리', '스터디', '기타']
@@ -487,6 +488,8 @@ function EventModal({ id, initial, onClose }: { id: string; initial?: CommunityE
                 </p>
               )}
             </div>
+
+            {e.joined && <EventChatRoom eventId={e.id} />}
           </div>
         </div>
       )}
@@ -529,6 +532,105 @@ function PersonCard({ person: p, host }: { person: EventPerson; host: boolean })
         {points.length > 0 && <span className="mt-1 block truncate text-[11.5px] text-frost-dim">{points.slice(0, 3).map((x) => `#${x}`).join(' ')}</span>}
       </span>
     </li>
+  )
+}
+
+/* ── 모임 채팅방: 참가자끼리 만날 때까지 연락·공지 ─────────── */
+function EventChatRoom({ eventId }: { eventId: string }) {
+  const { me } = useAuth()
+  const qc = useQueryClient()
+  const [text, setText] = useState('')
+  const [error, setError] = useState('')
+  const scroller = useRef<HTMLDivElement>(null)
+  const chat = useQuery({ queryKey: ['event-chat', eventId], queryFn: () => api.eventChat(eventId), refetchInterval: 4000 })
+  const messages = chat.data?.messages ?? []
+  const readOnly = chat.data?.read_only ?? false
+
+  useEffect(() => {
+    scroller.current?.scrollTo({ top: scroller.current.scrollHeight })
+  }, [messages.length])
+
+  const send = async (ev: FormEvent) => {
+    ev.preventDefault()
+    const content = text.trim()
+    if (!content) return
+    setText('')
+    setError('')
+    try {
+      qc.setQueryData(['event-chat', eventId], await api.sendEventChat(eventId, content))
+    } catch (err) {
+      setText(content)
+      setError(err instanceof ApiError ? err.message : '메시지를 보내지 못했습니다.')
+    }
+  }
+
+  return (
+    <section className="overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03]">
+      <header className="flex items-center gap-2 border-b border-white/10 px-4 py-3">
+        <MessagesSquare className="size-4 text-gold" />
+        <p className="text-[14px] font-bold text-snow">참가자 채팅방</p>
+        <span className="text-[12px] text-frost-dim">· 참여한 분들만 볼 수 있어요</span>
+      </header>
+      <div ref={scroller} className="max-h-72 min-h-32 space-y-2.5 overflow-y-auto px-4 py-3.5">
+        {chat.isError && <ErrorNote>{chat.error instanceof ApiError ? chat.error.message : '채팅방을 불러오지 못했습니다.'}</ErrorNote>}
+        {!chat.isError && messages.length === 0 && (
+          <p className="py-6 text-center text-[12.5px] text-frost-dim">아직 대화가 없습니다. 만나기 전 인사나 공지를 남겨 보세요.</p>
+        )}
+        {messages.map((m) => {
+          const mine = m.sender_id === me?.id
+          return (
+            <div key={m.id} className={cx('flex items-end gap-2', mine && 'flex-row-reverse')}>
+              {!mine && (
+                <span className="flex size-8 shrink-0 items-end justify-center overflow-hidden rounded-xl bg-night-700">
+                  {m.style && <Rudolph style={m.style} size={30} glow={false} />}
+                </span>
+              )}
+              <div className={cx('max-w-[78%]', mine && 'text-right')}>
+                {!mine && (
+                  <p className="mb-0.5 text-[11.5px] font-semibold text-frost">
+                    {m.nickname}
+                    {m.is_host && <span className="ml-1 text-gold">호스트</span>}
+                  </p>
+                )}
+                <p
+                  className={cx(
+                    'inline-block whitespace-pre-wrap rounded-2xl px-3.5 py-2 text-left text-[14px] leading-relaxed',
+                    mine ? 'rounded-br-md bg-gold text-ink' : 'rounded-bl-md border border-white/10 bg-night-600/80 text-snow',
+                  )}
+                >
+                  {m.content}
+                </p>
+              </div>
+              <span className="pb-0.5 font-mono text-[10px] text-frost-dim">{formatTime(m.created_at)}</span>
+            </div>
+          )
+        })}
+      </div>
+      {readOnly ? (
+        <p className="border-t border-white/10 px-4 py-3 text-center text-[12.5px] text-frost-dim">취소된 모임이라 지난 대화만 읽을 수 있습니다.</p>
+      ) : (
+        <form onSubmit={send} className="flex items-end gap-2 border-t border-white/10 p-3">
+          <textarea
+            rows={1}
+            value={text}
+            onChange={(ev) => setText(ev.target.value)}
+            onKeyDown={submitOnEnter}
+            placeholder="참가자들에게 메시지 보내기"
+            maxLength={500}
+            aria-label="모임 채팅 메시지"
+            className="field-sizing-content max-h-28 min-h-10 min-w-0 flex-1 resize-none rounded-xl border border-white/10 bg-night-900/70 px-3.5 py-2 text-[14px] leading-6 text-snow placeholder:text-frost-dim/70 focus:border-gold/70 focus:outline-none"
+          />
+          <Button type="submit" disabled={!text.trim()} aria-label="보내기" className="h-10 w-10 shrink-0 px-0">
+            <Send className="size-4" />
+          </Button>
+        </form>
+      )}
+      {error && (
+        <div className="px-3 pb-3">
+          <ErrorNote>{error}</ErrorNote>
+        </div>
+      )}
+    </section>
   )
 }
 
