@@ -22,6 +22,11 @@ export default function MatchDetail() {
   const [celebrate, setCelebrate] = useState(false)
   const [confirmDecline, setConfirmDecline] = useState(false)
   const [contact, setContact] = useState<string | null>(null)
+  // 알림 등으로 다른 매칭에 들어오면 같은 화면이 재사용됨 → 거절 확인·입력 중이던 연락처 초기화
+  useEffect(() => {
+    setConfirmDecline(false)
+    setContact(null)
+  }, [id])
 
   const query = useQuery({
     queryKey: ['match', id],
