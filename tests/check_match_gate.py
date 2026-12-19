@@ -203,6 +203,34 @@ with TestClient(app) as c:
     t.check("Claude 프롬프트에 연락처 값은 들어가지 않음", "gate_b" not in prompt)
     t.check("Claude 프롬프트에 후속 약속 금지 규칙이 있음", "후속 조치를 약속하지 않습니다" in prompt)
 
+    t.section("5-2) 연락처는 가입 때가 아니라 수락할 때 (#6)")
+    tok["D"] = t.signup(c, "d", "게이트D")
+    uid["D"] = c.get("/api/me", headers=tok["D"]).json()["id"]
+    t.check("가입 직후 연락처 없음", c.get("/api/me", headers=tok["D"]).json()["contact"] == "")
+    m = make_match(uid["D"], uid["C"])
+    with SessionLocal() as db:
+        note = db.execute(
+            select(Notification).where(Notification.user_id == uid["D"], Notification.kind == "match_created")
+        ).scalars().first()
+    t.check("연락처가 없는 쪽의 성사 알림에 입력 안내", note is not None and "연락처" in note.body, note and note.body)
+    r = decide(c, tok["D"], m, "accepted")
+    t.check("연락처 없이 수락하면 422", r.status_code == 422 and view(c, tok["D"], m)[1] == "pending", r.text)
+    t.check(
+        "너무 짧은 연락처는 422",
+        c.post(f"/api/matches/{m}/decision", headers=tok["D"], json={"decision": "accepted", "contact": " x "}).status_code == 422,
+    )
+    r = c.post(f"/api/matches/{m}/decision", headers=tok["D"], json={"decision": "accepted", "contact": " 카카오톡 gate_d "})
+    t.check("연락처와 함께 수락하면 저장 후 수락", r.status_code == 200 and r.json()["my_decision"] == "accepted", r.text)
+    t.check("저장된 연락처는 앞뒤 공백 제거", c.get("/api/me", headers=tok["D"]).json()["contact"] == "카카오톡 gate_d")
+    decide(c, tok["C"], m, "accepted")
+    sd, sc = view(c, tok["D"], m), view(c, tok["C"], m)
+    t.check("양쪽 수락 뒤 서로의 연락처 공개", sd[0] == "connected" and sc[3] == "카카오톡 gate_d" and sd[3] == "카카오톡 gate_c", (sd[3], sc[3]))
+    with SessionLocal() as db:
+        db.get(User, uid["D"]).contact = ""
+        db.commit()
+    m2 = make_match(uid["D"], uid["A"])
+    t.check("연락처가 없어도 거절은 가능", decide(c, tok["D"], m2, "declined").json()["status"] == "declined")
+
     t.section("6) 실사용자끼리 같은 순간에 수락 (경합)")
     m = make_match(uid["B"], uid["C"])
     stuck = 0

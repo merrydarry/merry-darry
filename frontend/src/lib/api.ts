@@ -388,8 +388,9 @@ export const api = {
 
   matches: () => request<Match[]>('/matches'),
   match: (id: string) => request<MatchDetail>(`/matches/${id}`),
-  decide: (id: string, decision: 'accepted' | 'declined') =>
-    request<MatchDetail>(`/matches/${id}/decision`, { method: 'POST', body: json({ decision }) }),
+  /** 수락할 때 contact를 보내면 상대에게 공개할 연락처로 저장 (저장된 연락처가 없으면 필수) */
+  decide: (id: string, decision: 'accepted' | 'declined', contact?: string) =>
+    request<MatchDetail>(`/matches/${id}/decision`, { method: 'POST', body: json({ decision, contact }) }),
   chat: (id: string) => request<ChatMessage[]>(`/matches/${id}/chat`),
   sendChat: (id: string, content: string) =>
     request<ChatMessage[]>(`/matches/${id}/chat`, { method: 'POST', body: json({ content }) }),

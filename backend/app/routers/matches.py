@@ -60,9 +60,21 @@ def get_match(match_id: str, user: User = Depends(current_user), db: Session = D
     return match_detail_out(db, _my_match(db, match_id, user), user)
 
 
+CONTACT_MIN, CONTACT_MAX = 2, 80
+
+
 @router.post("/{match_id}/decision")
 def decide(match_id: str, body: DecisionIn, user: User = Depends(current_user), db: Session = Depends(get_db)):
     match = _my_match(db, match_id, user)
+    if body.decision == "accepted" and match.status == "pending":
+        # 연락처는 가입 때가 아니라 수락할 때 받음 → 양쪽 모두 수락했다면 양쪽 모두 연락처가 있음
+        if body.contact is not None:
+            contact = body.contact.strip()
+            if not CONTACT_MIN <= len(contact) <= CONTACT_MAX:
+                raise HTTPException(status_code=422, detail=f"연락처는 {CONTACT_MIN}~{CONTACT_MAX}자로 입력해 주세요.")
+            user.contact = contact
+        if not (user.contact or "").strip():
+            raise HTTPException(status_code=422, detail="수락하려면 상대에게 공개할 연락처를 입력해 주세요.")
     matching.apply_decision(db, match, user.id, body.decision)
     db.commit()
     matching.settle_demo(db, match)

@@ -249,7 +249,7 @@ export default function MyRudolph() {
                 <p className="mt-0.5 text-[12.5px] leading-relaxed text-ink-soft">
                   {[me.profile.job, me.profile.region, me.profile.age ? `${me.profile.age}세` : '', me.profile.mbti].filter(Boolean).join(' · ') || '아직 적은 내용이 없습니다'}
                 </p>
-                <p className="mt-2 truncate text-[12px] text-ink-soft">연락처 · {me.contact || '미등록'}</p>
+                <p className="mt-2 truncate text-[12px] text-ink-soft">연락처 · {me.contact || '매칭 수락 때 입력'}</p>
               </div>
             </div>
 

@@ -21,6 +21,7 @@ export default function MatchDetail() {
   const [mailOpen, setMailOpen] = useState(false)
   const [celebrate, setCelebrate] = useState(false)
   const [confirmDecline, setConfirmDecline] = useState(false)
+  const [contact, setContact] = useState<string | null>(null)
 
   const query = useQuery({
     queryKey: ['match', id],
@@ -32,7 +33,7 @@ export default function MatchDetail() {
   const match = query.data
 
   const decide = useMutation({
-    mutationFn: (decision: 'accepted' | 'declined') => api.decide(id, decision),
+    mutationFn: ({ decision, contact }: { decision: 'accepted' | 'declined'; contact?: string }) => api.decide(id, decision, contact),
     onSuccess: (data) => {
       qc.setQueryData(['match', id], data)
       qc.invalidateQueries({ queryKey: ['matches'] })
@@ -130,23 +131,43 @@ export default function MatchDetail() {
               <Button variant="paper" onClick={() => setConfirmDecline(false)} disabled={decide.isPending}>
                 돌아가기
               </Button>
-              <Button variant="danger" onClick={() => decide.mutate('declined')} loading={decide.isPending} icon={<X className="size-4" />}>
+              <Button variant="danger" onClick={() => decide.mutate({ decision: 'declined' })} loading={decide.isPending} icon={<X className="size-4" />}>
                 거절 확정
               </Button>
             </div>
           </div>
         ) : match.my_decision === 'pending' ? (
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <p className="text-[14px] leading-relaxed text-ink">
-              <b>{match.me.nickname} 주인님, 결재 부탁드립니다.</b>
-              <br />
-              두 분이 모두 수락해야 사진·연락처·대화가 열립니다. 한쪽만 수락해서는 공개되지 않습니다.
-            </p>
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div className="min-w-0 flex-1 basis-72">
+              <p className="text-[14px] leading-relaxed text-ink">
+                <b>{match.me.nickname} 주인님, 결재 부탁드립니다.</b>
+                <br />
+                두 분이 모두 수락해야 사진·연락처·대화가 열립니다. 한쪽만 수락해서는 공개되지 않습니다.
+              </p>
+              <label className="mt-3 block">
+                <span className="text-[12px] font-bold text-ink-soft">
+                  {match.my_contact ? '수락하면 이 연락처가 상대에게 공개됩니다 (고칠 수 있어요)' : '상대에게 공개할 연락처 (수락할 때 필요)'}
+                </span>
+                <input
+                  value={contact ?? match.my_contact}
+                  onChange={(e) => setContact(e.target.value)}
+                  placeholder="카카오톡 ID, 인스타그램, 전화번호 중 편한 것"
+                  maxLength={80}
+                  className="mt-1.5 h-11 w-full rounded-xl border border-ink/15 bg-white px-3.5 text-[14.5px] text-ink placeholder:text-ink-soft/60 focus:border-nose focus:outline-none"
+                />
+              </label>
+            </div>
             <div className="flex items-center gap-2.5">
               <Button variant="danger" onClick={() => setConfirmDecline(true)} disabled={decide.isPending} icon={<X className="size-4" />}>
                 정중히 거절
               </Button>
-              <Button size="lg" onClick={() => decide.mutate('accepted')} loading={decide.isPending} icon={<Check className="size-5" />}>
+              <Button
+                size="lg"
+                onClick={() => decide.mutate({ decision: 'accepted', contact: (contact ?? match.my_contact).trim() })}
+                disabled={!(contact ?? match.my_contact).trim()}
+                loading={decide.isPending}
+                icon={<Check className="size-5" />}
+              >
                 수락하기
               </Button>
             </div>
