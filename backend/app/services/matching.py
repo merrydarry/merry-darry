@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from ..config import settings
 from ..models import IntroCard, Match, Meeting, MeetingMessage, Rudolph, User, utcnow
 from ..serializers import ACTIVE_STATUSES, load_pairs
-from . import agent, embeddings, intro_cards, llm, mailer, memory, notify
+from . import agent, embeddings, intro_cards, llm, mailer, memory, mock, notify
 from .cards import Owner, owner_card
 
 log = logging.getLogger("merrydarry.matching")
@@ -36,8 +36,12 @@ def similarity_pct(raw: float) -> float:
     return float(max(30.0, min(97.0, round(scaled, 1))))
 
 
-def _eligible(me: User) -> list[Any]:
-    """내 루돌프가 '만나 볼 수 있는' 주민의 조건: 온보딩 완료 · 아직 안 만남 · 서로의 성별 선호가 맞음"""
+def _eligible(me: User, demo_only: bool = False, allow_met: bool = False) -> list[Any]:
+    """내 루돌프가 '만나 볼 수 있는' 주민의 조건: 온보딩 완료 · 아직 안 만남 · 서로의 성별 선호가 맞음
+
+    - demo_only: 데모 주민만 (시연 모드)
+    - allow_met: 이미 만난 주민도 포함 (시연을 여러 번 되풀이할 때)
+    """
     met_as_a = select(Meeting.b_user_id).where(Meeting.a_user_id == me.id)
     met_as_b = select(Meeting.a_user_id).where(Meeting.b_user_id == me.id)
     conditions: list[Any] = [
@@ -45,10 +49,12 @@ def _eligible(me: User) -> list[Any]:
         User.id != me.id,
         Rudolph.self_vec.is_not(None),
         Rudolph.want_vec.is_not(None),
-        User.id.not_in(met_as_a),
-        User.id.not_in(met_as_b),
         or_(User.seeking == "any", User.seeking == me.gender),
     ]
+    if not allow_met:
+        conditions += [User.id.not_in(met_as_a), User.id.not_in(met_as_b)]
+    if demo_only:
+        conditions.append(User.is_demo.is_(True))
     if me.seeking != "any":
         conditions.append(User.gender == me.seeking)
     return conditions
@@ -66,7 +72,8 @@ def count_candidates(db: Session, me: User, my_rudolph: Rudolph) -> int:
 
 
 def find_candidates(
-    db: Session, me: User, my_rudolph: Rudolph, limit: int = 3, card: Optional[IntroCard] = None
+    db: Session, me: User, my_rudolph: Rudolph, limit: int = 3, card: Optional[IntroCard] = None,
+    demo_only: bool = False, allow_met: bool = False,
 ) -> list[tuple[User, Rudolph, float]]:
     """내 이상형(want) ↔ 상대(self), 상대 이상형 ↔ 나(self) 양방향 코사인 유사도 평균으로 정렬
 
@@ -81,10 +88,27 @@ def find_candidates(
         + (1 - Rudolph.want_vec.cosine_distance(self_vec))
     ) / 2
     stmt = (
-        select(User, Rudolph, raw.label("raw")).join(Rudolph, Rudolph.user_id == User.id).where(*_eligible(me))
+        select(User, Rudolph, raw.label("raw"))
+        .join(Rudolph, Rudolph.user_id == User.id)
+        .where(*_eligible(me, demo_only=demo_only, allow_met=allow_met))
     )
     rows = db.execute(stmt.order_by(raw.desc()).limit(limit)).all()
     return [(user, rudolph, similarity_pct(float(score))) for user, rudolph, score in rows]
+
+
+def find_instant_partner(
+    db: Session, me: User, my_rudolph: Rudolph, card: Optional[IntroCard] = None
+) -> Optional[tuple[User, Rudolph, float]]:
+    """시연 모드의 상대: 데모 주민 가운데 궁합 1순위
+
+    - 실제 주인에게는 시연용 매칭 메일이 가지 않게 데모 주민만 대상
+    - 아직 안 만난 주민 우선, 모두 만났으면 만났던 주민과 다시 진행
+    """
+    for allow_met in (False, True):
+        found = find_candidates(db, me, my_rudolph, limit=1, card=card, demo_only=True, allow_met=allow_met)
+        if found:
+            return found[0]
+    return None
 
 
 def active_meeting_for(db: Session, user_id: str) -> Optional[Meeting]:
@@ -268,6 +292,44 @@ def _step_plan(db: Session, meeting: Meeting) -> None:
         notify.match_created(db, match)
     meeting.status = "matched"
     meeting.finished_at = utcnow()
+
+
+def run_instant(db: Session, meeting: Meeting) -> Match:
+    """시연 모드: 대본 엔진으로 미팅을 끝까지 진행하고 곧바로 매칭·메일 발송
+
+    - Claude를 부르지 않아 출근 요청 한 번 안에서 완료
+    - 대본 판정이 보류여도 매칭으로 올림 (시연에서는 메일까지 가는 흐름이 목적)
+    """
+    a, b, a_user, b_user = _owners(db, meeting)
+    for turn in range(meeting.max_turns):
+        speaker, listener = (a, b) if turn % 2 == 0 else (b, a)
+        db.add(
+            MeetingMessage(
+                meeting_id=meeting.id,
+                seq=turn,
+                speaker_id=speaker.user_id,
+                content=mock.meeting_line(speaker, listener, turn, meeting.max_turns),
+                sources=[],
+                engine="mock",
+            )
+        )
+    similarity = float(meeting.similarity or 0)
+    meeting.turn = meeting.max_turns
+    meeting.verdict_a = mock.verdict(a, b, similarity, force_match=True)
+    meeting.verdict_b = mock.verdict(b, a, similarity, force_match=True)
+    meeting.score = int(round((meeting.verdict_a["score"] + meeting.verdict_b["score"]) / 2))
+    meeting.plan = mock.plan(a, b)
+    meeting.engine = "instant"
+    db.flush()
+
+    match = Match(meeting_id=meeting.id, a_user_id=meeting.a_user_id, b_user_id=meeting.b_user_id)
+    db.add(match)
+    db.flush()
+    _send_match_mails(db, meeting, match, a, b, a_user, b_user, _transcript(db, meeting.id))
+    notify.match_created(db, match)
+    meeting.status = "matched"
+    meeting.finished_at = utcnow()
+    return match
 
 
 def step(db: Session, meeting_id: str) -> bool:
