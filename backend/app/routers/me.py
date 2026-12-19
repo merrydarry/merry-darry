@@ -231,7 +231,7 @@ def make_briefing(user: User = Depends(current_user), db: Session = Depends(get_
     ).first()
     if not has_profile_memory:
         memory.rebuild_profile_memory(db, user)
-    doc_chunks = memory.top_chunks(db, user.id, limit=8)
+    doc_chunks = memory.top_chunks(db, user.id, limit=20)
     owner = owner_card(user, rudolph)
     db.commit()  # LLM 호출 동안 트랜잭션을 열어 두지 않음
 
