@@ -1,13 +1,16 @@
-# 검사 → 배포 파이프라인
-# - PR · main push: 백엔드 점검(Postgres + pgvector), 프런트엔드 타입 검사·빌드
-# - main push · 수동 실행: 검사가 모두 통과한 경우에만 Vercel 프로덕션 배포
+# 검사 → 배포 파이프라인 (git flow)
+# - 작업 브랜치 → develop PR, develop → main PR: 브랜치 규칙 확인, 백엔드 점검(Postgres + pgvector), 프런트엔드 타입 검사·빌드
+# - main → develop PR: 운영 배포(squash) 뒤 히스토리를 잇는 동기화용
+# - develop push: 같은 검사만 실행 (배포 없음)
+# - main push · main에서 수동 실행: 검사가 모두 통과한 경우에만 Vercel 프로덕션 배포
 # - 필요한 저장소 시크릿: VERCEL_TOKEN · VERCEL_ORG_ID · VERCEL_PROJECT_ID (README의 "자동 배포" 참고)
 name: CI/CD
 
 on:
   push:
-    branches: [main]
+    branches: [main, develop]
   pull_request:
+    branches: [main, develop]
   workflow_dispatch:
 
 permissions:
@@ -15,10 +18,34 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  # PR은 새 커밋이 오면 이전 실행 취소, main은 끝까지 실행
+  # PR은 새 커밋이 오면 이전 실행 취소, main·develop은 끝까지 실행
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  flow:
+    name: 브랜치 규칙 확인
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      # 브랜치 이름은 스크립트에 직접 끼워 넣지 않고 환경 변수로 전달
+      - name: PR 출발 · 대상 브랜치 확인
+        env:
+          HEAD: ${{ github.head_ref }}
+          BASE: ${{ github.base_ref }}
+        run: |
+          if [ "$BASE" = "main" ]; then
+            if [ "$HEAD" != "develop" ]; then
+              echo "::error title=대상 브랜치 확인::main에는 develop만 병합합니다. 작업 브랜치는 develop으로 PR을 열어 주세요."
+              exit 1
+            fi
+          elif [ "$HEAD" = "main" ]; then
+            echo "운영 배포 후 동기화 PR (main → develop)"
+          elif ! printf '%s' "$HEAD" | grep -Eq '^(feat|fix|refactor|docs|chore|test)/#[0-9]+-[a-z0-9]+(-[a-z0-9]+)*$'; then
+            echo "::error title=브랜치 이름 확인::형식은 type/#이슈번호-설명 입니다 (예: feat/#12-google-login)."
+            exit 1
+          fi
+
   backend:
     name: 백엔드 점검
     runs-on: ubuntu-latest
@@ -58,6 +85,14 @@ jobs:
         run: python tests/check_match_gate.py
       - name: 지어내기 차단 점검
         run: python tests/check_grounding.py
+      - name: 자기소개서 · 사진 공개 · 대화방 나가기 점검
+        run: python tests/check_intro_cards.py
+      # 직접 만든 키로 서명한 토큰으로 검증 (구글 서버 호출 · 클라이언트 ID 불필요)
+      - name: 구글 로그인 점검
+        run: python tests/check_google_auth.py
+      # 보내려던 요청만 가로채 비교 (Claude 호출 없음)
+      - name: 프롬프트 캐시 접두부 점검
+        run: python tests/check_prompt_cache.py
 
   frontend:
     name: 프런트엔드 빌드
