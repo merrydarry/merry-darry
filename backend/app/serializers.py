@@ -7,7 +7,7 @@ from typing import Any, Iterable, Optional
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from .models import ChatMessage, Document, IntroCard, Match, Meeting, MeetingMessage, Outbox, Photo, Rudolph, User
+from .models import ChatMessage, Document, Event, EventMessage, IntroCard, Match, Meeting, MeetingMessage, Outbox, Photo, Rudolph, User
 from .profile import DEFAULT_STYLE, TONES, normalise_profile, normalise_style
 from .services import intro_cards
 from .services.cards import briefing_is_current
@@ -256,6 +256,36 @@ def chat_list(db: Session, match_id: str) -> list[dict[str, Any]]:
         select(ChatMessage).where(ChatMessage.match_id == match_id).order_by(ChatMessage.created_at, ChatMessage.id)
     ).scalars().all()
     return [chat_out(m) for m in rows]
+
+
+EVENT_CHAT_LIMIT = 200
+
+
+def event_chat_out(db: Session, event: Event, me: User) -> dict[str, Any]:
+    """모임 채팅방: 최근 메시지(오래된 순)와 읽기 전용 여부"""
+    rows = db.execute(
+        select(EventMessage)
+        .where(EventMessage.event_id == event.id)
+        .order_by(EventMessage.created_at.desc(), EventMessage.id.desc())
+        .limit(EVENT_CHAT_LIMIT)
+    ).scalars().all()
+    rows = list(reversed(rows))
+    pairs = load_pairs(db, {m.sender_id for m in rows})
+    messages = []
+    for m in rows:
+        sender = pairs.get(m.sender_id)
+        messages.append(
+            {
+                "id": m.id,
+                "sender_id": m.sender_id,
+                "nickname": sender[0].nickname if sender else "떠난 주민",
+                "style": public_rudolph(*sender, me.id, False)["style"] if sender else None,
+                "is_host": m.sender_id == event.host_id,
+                "content": m.content,
+                "created_at": iso(m.created_at),
+            }
+        )
+    return {"messages": messages, "read_only": event.status == "cancelled"}
 
 
 def card_photo_lookup(db: Session, cards: dict[str, IntroCard]) -> dict[str, Optional[str]]:

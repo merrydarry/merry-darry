@@ -27,6 +27,8 @@ class MePatch(BaseModel):
 
 class DecisionIn(BaseModel):
     decision: Literal["accepted", "declined"]
+    # 수락할 때 상대에게 공개할 연락처 (이미 저장된 연락처가 있으면 생략 가능, 보내면 그 값으로 갱신)
+    contact: Optional[str] = Field(default=None, max_length=200)
 
 
 class ChatIn(BaseModel):

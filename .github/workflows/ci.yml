@@ -93,6 +93,8 @@ jobs:
       # 보내려던 요청만 가로채 비교 (Claude 호출 없음)
       - name: 프롬프트 캐시 접두부 점검
         run: python tests/check_prompt_cache.py
+      - name: 모임 채팅방 권한 점검
+        run: python tests/check_event_chat.py
 
   frontend:
     name: 프런트엔드 빌드

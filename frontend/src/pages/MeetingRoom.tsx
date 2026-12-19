@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, ArrowRight, Paperclip, RotateCw } from 'lucide-react'
+import { ArrowDown, ArrowLeft, ArrowRight, Paperclip, RotateCw } from 'lucide-react'
 import { api, ApiError } from '../lib/api'
 import type { Meeting, MeetingStatus, PublicRudolph } from '../lib/api'
 import { useAuth } from '../lib/auth'
@@ -16,6 +16,7 @@ const RANK: Record<MeetingStatus, number> = { running: 0, judging: 1, planning: 
 const STAGES = ['인사', '취향 탐색', '조건 확인', '일정 조율', '마무리', '보고서']
 const TYPE_MS = 24
 const WRAP_UP_MIN_MS = 1900
+const STICK_THRESHOLD_PX = 80 // 맨 아래에서 이만큼 안쪽이면 새 대사를 따라 내려감
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
@@ -203,15 +204,47 @@ function Room({ id }: { id: string }) {
     }
   }, [server, revealed, typing, ceremony])
 
-  // 새 대사가 오면 맨 아래로
+  // 새 대사가 오면 맨 아래로 (사용자가 맨 아래 근처에 있을 때만 따라 내려감)
   const messageCount = view?.messages.length ?? 0
   const status = view?.status
+  const pinned = useRef(true)
+  const [unseen, setUnseen] = useState(false)
   useEffect(() => {
     const el = scroller.current
     if (!el) return
-    const stick = () => el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
-    stick()
-    const timer = window.setInterval(stick, 450)
+    let lastTop = el.scrollTop
+    const onScroll = () => {
+      // 자동 스크롤은 아래로만 움직이므로, 위로 움직였다면 사용자가 올린 것
+      if (el.scrollTop < lastTop - 2) pinned.current = false
+      if (el.scrollHeight - el.scrollTop - el.clientHeight <= STICK_THRESHOLD_PX) {
+        pinned.current = true
+        setUnseen(false)
+      }
+      lastTop = el.scrollTop
+    }
+    el.addEventListener('scroll', onScroll, { passive: true })
+    return () => el.removeEventListener('scroll', onScroll)
+  }, [Boolean(view && me)])
+
+  const scrollToBottom = () => {
+    pinned.current = true
+    setUnseen(false)
+    scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: 'smooth' })
+  }
+
+  useEffect(() => {
+    const el = scroller.current
+    if (!el) return
+    if (!pinned.current) {
+      if (messageCount > 0) setUnseen(true)
+      return
+    }
+    // 타자기 효과로 대사 높이가 늘어나는 동안 따라 내려가도록 잠시 반복
+    const timer = window.setInterval(() => {
+      if (!pinned.current) return window.clearInterval(timer)
+      el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
+    }, 450)
+    el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
     const stop = window.setTimeout(() => window.clearInterval(timer), 9000)
     return () => {
       window.clearInterval(timer)
@@ -395,6 +428,16 @@ function Room({ id }: { id: string }) {
                   이어서 진행
                 </Button>
               </div>
+            )}
+
+            {unseen && (
+              <button
+                type="button"
+                onClick={scrollToBottom}
+                className="sticky bottom-0 mx-auto flex h-8 items-center gap-1 rounded-full bg-gold px-3.5 text-[12.5px] font-bold text-ink shadow-[0_10px_24px_-10px_rgba(244,193,82,.9)]"
+              >
+                새 대사 <ArrowDown className="size-3.5" />
+              </button>
             )}
           </div>
         </section>

@@ -1,6 +1,6 @@
 import { forwardRef } from 'react'
-import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, TextareaHTMLAttributes } from 'react'
-import { Loader2 } from 'lucide-react'
+import type { ButtonHTMLAttributes, InputHTMLAttributes, KeyboardEvent, ReactNode, TextareaHTMLAttributes } from 'react'
+import { Loader2, Plus } from 'lucide-react'
 
 export const cx = (...parts: Array<string | false | null | undefined>) => parts.filter(Boolean).join(' ')
 
@@ -84,7 +84,60 @@ export function Chip({
   )
 }
 
+// 칩·태그 직접 입력 최대 글자 수 (서버 모임 태그 제한 backend/app/routers/events.py MAX_TAG_LENGTH와 같은 값)
+export const CHIP_MAX_LENGTH = 12
+
+// 칩 목록 끝의 '직접 입력' 칸: 남은 글자 수를 보여 주고, 쓰는 동안 최대 글자 수만큼 넓어짐
+export function ChipInput({
+  value, onChange, onAdd, label,
+}: {
+  value: string
+  onChange: (value: string) => void
+  onAdd: () => void
+  label: string
+}) {
+  return (
+    <span className="inline-flex h-9 items-center rounded-full border border-dashed border-white/20 pl-3 pr-1">
+      <input
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key !== 'Enter') return
+          e.preventDefault()
+          // 한글 조합 중 Enter는 조합 확정만 (다음 Enter에서 추가)
+          if (!isComposingKey(e)) onAdd()
+        }}
+        placeholder="직접 입력"
+        maxLength={CHIP_MAX_LENGTH}
+        aria-label={label}
+        className="w-20 bg-transparent text-[13px] text-snow transition-[width] placeholder:text-frost-dim focus:w-[12.5em] focus:outline-none [&:not(:placeholder-shown)]:w-[12.5em]"
+      />
+      {value && (
+        <span className="ml-1 font-mono text-[10.5px] tabular-nums text-frost-dim" aria-live="polite">
+          {value.length}/{CHIP_MAX_LENGTH}
+        </span>
+      )}
+      <button type="button" onClick={onAdd} aria-label={`${label} 추가`} className="flex size-7 items-center justify-center rounded-full text-frost hover:bg-white/10">
+        <Plus className="size-3.5" />
+      </button>
+    </span>
+  )
+}
+
 /* ── 입력 ─────────────────────────────────────────────── */
+// 한글 조합 확정용 키 입력 여부 (Safari는 조합 확정 Enter에서 isComposing이 이미 false이고 keyCode만 229)
+export const isComposingKey = (e: KeyboardEvent) => e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229
+
+// 한글 조합 중 Enter는 조합 확정용이라 건너뜀 (맥 Chrome·Safari는 조합 중 Enter가 keydown으로 한 번 더 들어옴)
+export const isPlainEnter = (e: KeyboardEvent) => e.key === 'Enter' && !e.shiftKey && !isComposingKey(e)
+
+// 채팅 입력: Enter는 전송, Shift+Enter는 줄바꿈
+export function submitOnEnter(e: KeyboardEvent<HTMLTextAreaElement>) {
+  if (!isPlainEnter(e)) return
+  e.preventDefault()
+  e.currentTarget.form?.requestSubmit()
+}
+
 const fieldBase =
   'w-full rounded-2xl border border-white/10 bg-night-900/70 px-4 text-[15px] text-snow placeholder:text-frost-dim/70 transition-colors focus:border-gold/70 focus:outline-none focus:ring-4 focus:ring-gold/10'
 
